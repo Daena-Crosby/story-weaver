@@ -1,0 +1,21 @@
+import { useRef, useState } from 'react';
+import { Download, MapPin, MousePointer2, Pencil, Save, Tag } from 'lucide-react';
+import type { MapLayer } from '../types';
+
+type Mark = { id: string; type: 'landmark' | 'label'; x: number; y: number; text: string; layer: MapLayer };
+type Line = { id: string; points: string; layer: MapLayer };
+
+export function MapCanvas({ initial = '', onSave }: { initial?: string; onSave: (value: string) => void }) {
+  const [layer, setLayer] = useState<MapLayer>('geographic');
+  const [tool, setTool] = useState<'draw' | 'landmark' | 'label' | 'pan'>('draw');
+  const [zoom, setZoom] = useState(1);
+  const [marks, setMarks] = useState<Mark[]>(() => initial ? JSON.parse(initial).marks ?? [] : []);
+  const [lines, setLines] = useState<Line[]>(() => initial ? JSON.parse(initial).lines ?? [] : []);
+  const drawing = useRef<string[]>([]);
+  const board = useRef<SVGSVGElement>(null);
+  const point = (event: React.PointerEvent<SVGSVGElement>) => { const rect = event.currentTarget.getBoundingClientRect(); return { x: (event.clientX - rect.left) / zoom, y: (event.clientY - rect.top) / zoom }; };
+  const save = () => onSave(JSON.stringify({ marks, lines }));
+  const downloadSvg = () => { const blob = new Blob([board.current?.outerHTML ?? ''], { type: 'image/svg+xml' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'story-map.svg'; link.click(); URL.revokeObjectURL(url); };
+  const add = (event: React.PointerEvent<SVGSVGElement>) => { const location = point(event); if (tool === 'landmark') setMarks([...marks, { id: crypto.randomUUID(), type: 'landmark', ...location, text: 'Landmark', layer }]); if (tool === 'label') setMarks([...marks, { id: crypto.randomUUID(), type: 'label', ...location, text: 'Place name', layer }]); };
+  return <section className="map-workbench"><div className="map-toolbar"><button title="Draw terrain or borders" className={tool === 'draw' ? 'editor-active' : ''} onClick={() => setTool('draw')}><Pencil size={17} /></button><button title="Place landmark" className={tool === 'landmark' ? 'editor-active' : ''} onClick={() => setTool('landmark')}><MapPin size={17} /></button><button title="Place label" className={tool === 'label' ? 'editor-active' : ''} onClick={() => setTool('label')}><Tag size={17} /></button><button title="Pan mode" className={tool === 'pan' ? 'editor-active' : ''} onClick={() => setTool('pan')}><MousePointer2 size={17} /></button><select value={layer} onChange={event => setLayer(event.target.value as MapLayer)}>{(['political', 'geographic', 'cultural', 'maritime'] as MapLayer[]).map(item => <option key={item}>{item}</option>)}</select><button onClick={() => setZoom(value => Math.max(.5, value - .1))}>−</button><span>{Math.round(zoom * 100)}%</span><button onClick={() => setZoom(value => Math.min(2, value + .1))}>+</button><button onClick={save}><Save size={17} /> Save</button><button onClick={downloadSvg}><Download size={17} /> SVG</button></div><div className="map-stage"><svg ref={board} viewBox="0 0 900 520" style={{ transform: `scale(${zoom})`, transformOrigin: 'top left' }} onPointerDown={event => { add(event); if (tool === 'draw') drawing.current = [`${point(event).x},${point(event).y}`]; }} onPointerMove={event => { if (tool === 'draw' && drawing.current.length) drawing.current.push(`${point(event).x},${point(event).y}`); }} onPointerUp={() => { if (drawing.current.length > 1) setLines([...lines, { id: crypto.randomUUID(), points: drawing.current.join(' '), layer }]); drawing.current = []; }}><rect width="900" height="520" fill="#111723" /><path d="M140 110 Q300 30 470 120 T780 170 L700 370 Q500 460 260 400 L100 270Z" fill="#253945" stroke="#d49a3f" strokeWidth="3" />{lines.map(item => <polyline key={item.id} points={item.points} fill="none" stroke={item.layer === 'political' ? '#c46b5d' : item.layer === 'maritime' ? '#5aa3c4' : '#8fa86c'} strokeWidth="4" />)}{marks.map(mark => <g key={mark.id} transform={`translate(${mark.x}, ${mark.y})`}><circle r="8" fill={mark.type === 'landmark' ? '#e4ae55' : '#c46b5d'} /><text x="12" y="4" fill="#f3eee2" fontSize="15">{mark.text}</text></g>)}</svg></div></section>;
+}
