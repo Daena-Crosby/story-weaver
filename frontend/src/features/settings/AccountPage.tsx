@@ -12,6 +12,7 @@ import { TextSizeControl } from '../../components/TextSizeControl';
 import { useAuth, useUser } from '../auth/AuthProvider';
 import { DeleteAccount } from './DeleteAccount';
 import { PasswordSettings } from './PasswordSettings';
+import { ReminderSettingsPanel } from './ReminderSettings';
 import { TwoStepSettings } from './TwoStepSettings';
 
 const Section = ({ title, description, children }: { title: string; description: string; children: ReactNode }) => (
@@ -84,6 +85,10 @@ export function AccountPage() {
         <Field label="Line spacing"><select className="field" value={prefs.editorLeading} onChange={(e) => set({ editorLeading: Number(e.target.value) })}><option value={1.65}>Compact</option><option value={1.75}>Comfortable</option><option value={1.85}>Airy</option></select></Field>
         <Field label="Daily word goal"><input className="field" type="number" min={0} max={100000} defaultValue={prefs.dailyGoal} onBlur={(e) => set({ dailyGoal: Math.max(0, Number(e.target.value) || 0) })} /></Field>
         <p className="hint">Manuscripts always save automatically, 0.7 seconds after you pause.</p>
+      </Section>
+
+      <Section title="Reminders" description="A nudge when the day’s words are not yet written. Off unless you turn it on.">
+        <ReminderSettingsPanel goal={prefs.dailyGoal} timeZone={profile.data?.timezone ?? 'UTC'} />
       </Section>
 
       <Section title="Assistance" description="AI is optional. Nothing is sent without your consent each time.">

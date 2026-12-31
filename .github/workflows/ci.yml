@@ -51,7 +51,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check --config deno.json ai-generate/index.ts asset-finalize/index.ts delete-account/index.ts
+      - run: deno check --config deno.json ai-generate/index.ts asset-finalize/index.ts delete-account/index.ts send-reminders/index.ts
         working-directory: backend/supabase/functions
 
   e2e-local:

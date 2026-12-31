@@ -8,6 +8,7 @@ export default tseslint.config(
   { ignores: ['dist', 'dist-local', 'node_modules', '.local-stack', 'playwright-report', 'test-results', 'src/types/database.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  { files: ['public/sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },

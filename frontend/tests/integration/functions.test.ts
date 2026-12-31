@@ -16,10 +16,18 @@ const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 const completion = (content: string) => () => Response.json({ choices: [{ message: { content } }], usage: { total_tokens: 9 } });
 
+const pushed: { endpoint: string; payload: string }[] = [];
+
 beforeAll(async () => {
   stack = await startLocalStack({
     quiet: true,
     fetch: fakeFetch,
+    // Stands in for the browser vendors' push services; "gone" subscriptions have expired.
+    sendPush: async (subscription, payload) => {
+      if (subscription.endpoint.endsWith('/gone')) return 410;
+      pushed.push({ endpoint: subscription.endpoint, payload });
+      return 201;
+    },
     env: { AI_ENABLED: 'true', AI_PROVIDER: 'huggingface', HF_TOKEN: 'test-token', HF_TEXT_MODEL_ID: 'owner/text-model', AI_MAX_REQUESTS_PER_USER: '6', AI_MAX_RETRIES: '1', AI_TIMEOUT_MS: '400' },
   });
 });
@@ -187,6 +195,24 @@ describe('server functions', () => {
     const token_hash = link.searchParams.get('token_hash')!;
     expect((await supabase.auth.verifyOtp({ token_hash, type: 'email' })).data.session).not.toBeNull();
     expect((await client().auth.verifyOtp({ token_hash, type: 'email' })).error?.code).toBe('otp_expired');
+  });
+
+  it('sends due reminders for the scheduler alone, and drops dead subscriptions', async () => {
+    const supabase = await signUp('scheduled@example.test');
+    const id = (await supabase.auth.getUser()).data.user!.id;
+    await supabase.from('reminder_settings').insert({ user_id: id, enabled: true, remind_at: new Date(Date.now() - 60_000).toISOString().slice(11, 16) });
+    for (const endpoint of ['https://fcm.googleapis.com/fcm/send/live', 'https://fcm.googleapis.com/fcm/send/gone']) {
+      expect((await supabase.rpc('save_push_subscription', { p_endpoint: endpoint, p_p256dh: 'key', p_auth_key: 'auth' })).error).toBeNull();
+    }
+    const run = (secret: string) => fetch(`${stack.url}/functions/v1/send-reminders`, { method: 'POST', headers: { 'x-cron-secret': secret } });
+
+    expect((await run('guess')).status).toBe(401);
+    expect(pushed).toEqual([]);
+    const response = await run(stack.cronSecret);
+    expect(await response.json()).toEqual({ sent: 1, removed: 1, failed: 0 });
+    expect(JSON.parse(pushed[0]!.payload)).toMatchObject({ title: 'Your story is waiting', body: '1,000 words remain for today’s goal. A few lines will do to begin.' });
+    expect((await supabase.from('push_subscriptions').select('endpoint')).data).toEqual([{ endpoint: 'https://fcm.googleapis.com/fcm/send/live' }]);
+    expect(await (await run(stack.cronSecret)).json()).toEqual({ sent: 0, removed: 0, failed: 0 });
   });
 
   it('supports password recovery through the emailed link', async () => {

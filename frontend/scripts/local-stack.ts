@@ -2,7 +2,7 @@
 // functions) over PGlite, so the app can run with no cloud account. SQL, RLS and function logic are
 // the real ones; Supabase's own services are not. Never deploy this.
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { PGlite, Transaction } from '@electric-sql/pglite';
@@ -11,6 +11,9 @@ import { InferenceClient } from '@huggingface/inference';
 import { createAiGenerateHandler } from '../../backend/supabase/functions/_shared/aiGenerate.ts';
 import { createAssetFinalizeHandler } from '../../backend/supabase/functions/_shared/assetFinalize.ts';
 import { createDeleteAccountHandler } from '../../backend/supabase/functions/_shared/deleteAccount.ts';
+import { createSendRemindersHandler, type PushSender } from '../../backend/supabase/functions/_shared/sendReminders.ts';
+import { createPushSender, type SendNotification } from '../../backend/supabase/functions/_shared/webPush.ts';
+import { generateVAPIDKeys, sendNotification } from 'web-push';
 import type { FunctionDeps } from '../../backend/supabase/functions/_shared/http.ts';
 import { asService, asUser, createDatabase, deleteAuthUser, type Claims } from './db.ts';
 
@@ -81,9 +84,24 @@ export type LocalStackOptions = {
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   quiet?: boolean;
+  /** Replaces real Web Push delivery in tests. */
+  sendPush?: PushSender;
 };
 
-export type LocalStack = { url: string; anonKey: string; serviceKey: string; db: PGlite; mail: Mail[]; close: () => Promise<void> };
+export type LocalStack = {
+  url: string; anonKey: string; serviceKey: string; db: PGlite; mail: Mail[]; close: () => Promise<void>;
+  /** Public key browsers subscribe with, and the scheduler's secret. */
+  vapidPublicKey: string; cronSecret: string;
+};
+
+/** Reused across restarts so that browser subscriptions made earlier keep working. */
+function vapidKeys(dataDir: string | undefined): { publicKey: string; privateKey: string } {
+  const file = dataDir ? `${dataDir}-vapid.json` : undefined;
+  if (file && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as { publicKey: string; privateKey: string };
+  const keys = generateVAPIDKeys();
+  if (file) writeFileSync(file, JSON.stringify(keys));
+  return keys;
+}
 
 export async function startLocalStack(options: LocalStackOptions = {}): Promise<LocalStack> {
   const db = await createDatabase(options.dataDir);
@@ -100,10 +118,14 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
   const mail: Mail[] = [];
   let url = '';
 
+  const keys = vapidKeys(options.dataDir);
   const env: Record<string, string | undefined> = {
     FRONTEND_ORIGIN: 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173',
     AI_PROVIDER: options.env?.HF_TOKEN ? 'huggingface' : 'fixture',
     AI_MAX_REQUESTS_PER_USER: '50',
+    VAPID_PUBLIC_KEY: keys.publicKey,
+    VAPID_PRIVATE_KEY: keys.privateKey,
+    REMINDER_CRON_SECRET: randomBytes(32).toString('hex'),
     ...options.env,
   };
   env.AI_ENABLED ??= 'true';
@@ -129,6 +151,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
     'ai-generate': createAiGenerateHandler(deps),
     'asset-finalize': createAssetFinalizeHandler(deps),
     'delete-account': createDeleteAccountHandler(deps),
+    'send-reminders': createSendRemindersHandler({ ...deps, sendPush: options.sendPush ?? createPushSender(deps.env, sendNotification as SendNotification) }),
   };
 
   const first = async <T>(text: string, params: unknown[]) => (await db.query<T>(text, params)).rows[0];
@@ -419,7 +442,11 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
     if (request.method === 'POST') {
       let conflict = '';
       if (prefer.includes('resolution=')) {
-        const target = (query.get('on_conflict') ?? 'id').split(',').map(identifier).join(', ');
+        // Without `on_conflict`, PostgREST resolves against the table's primary key.
+        const primaryKey = async () => (await db.query<{ name: string }>(
+          `select a.attname as name from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+           where i.indrelid = $1::regclass and i.indisprimary`, [table])).rows.map((r) => r.name).join(',');
+        const target = (query.get('on_conflict') ?? await primaryKey()).split(',').map(identifier).join(', ');
         conflict = prefer.includes('ignore-duplicates') ? ` on conflict (${target}) do nothing`
           : ` on conflict (${target}) do update set ${columns.map((c) => `${c} = excluded.${c}`).join(', ')}`;
       }
@@ -616,7 +643,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   return {
-    url, anonKey: ANON_KEY, serviceKey: SERVICE_KEY, db, mail,
+    url, anonKey: ANON_KEY, serviceKey: SERVICE_KEY, db, mail, vapidPublicKey: env.VAPID_PUBLIC_KEY!, cronSecret: env.REMINDER_CRON_SECRET!,
     close: async () => {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

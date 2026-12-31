@@ -35,11 +35,13 @@ export type StoryBibleData = Awaited<ReturnType<typeof collectStoryBible>>;
 
 export async function collectAccount(userId: string) {
   const profile = unwrap(await supabase.from('profiles').select('*').eq('id', userId).maybeSingle());
+  const reminders = unwrap(await supabase.from('reminder_settings').select('enabled, remind_at'));
+  const dailyWords = await readAll((from, to) => supabase.from('daily_word_totals').select('local_date, words').order('local_date').range(from, to));
   const series = await readAll((from, to) => supabase.from('series').select('*').order('id').range(from, to));
   const projects = await readAll<{ id: string }>((from, to) => supabase.from('projects').select('id').order('id').range(from, to));
   const data = [];
   for (const project of projects) data.push(await collectProject(project.id));
-  return { exportedAt: new Date().toISOString(), format: 'story-weavers.account.v1', profile, series, projects: data };
+  return { exportedAt: new Date().toISOString(), format: 'story-weavers.account.v1', profile, reminders, daily_word_totals: dailyWords, series, projects: data };
 }
 
 export const jsonBlob = (value: unknown) => new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });

@@ -52,3 +52,8 @@ import_map = "./functions/deno.json"
 [functions.delete-account]
 verify_jwt = true
 import_map = "./functions/deno.json"
+
+# Called by the database scheduler, which authenticates with REMINDER_CRON_SECRET instead of a user.
+[functions.send-reminders]
+verify_jwt = false
+import_map = "./functions/deno.json"

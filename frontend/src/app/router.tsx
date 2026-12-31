@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useLocation } from 'react-router';
 import { EmptyState, ErrorState, Loading } from '../components/ui';
 import { LibraryShell, ProjectShell } from '../components/layout/Shells';
@@ -9,6 +9,8 @@ import { ForgotPasswordPage, ResetPasswordPage } from '../features/auth/Password
 import { SignInPage } from '../features/auth/SignInPage';
 import { SignUpPage } from '../features/auth/SignUpPage';
 import { preferencesOf, useProfile, useTheme } from '../services/profile';
+import { restorePush } from '../services/push';
+import { useSyncTimeZone } from '../services/reminders';
 
 const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(async () => ({ default: (await load())[name] }));
 
@@ -31,6 +33,9 @@ function RequireAuth() {
   const location = useLocation();
   const profile = useProfile(session?.user.id);
   useTheme(session && profile.data ? preferencesOf(profile.data).theme : undefined);
+  useSyncTimeZone(profile.data);
+  const userId = session?.user.id;
+  useEffect(() => { if (userId) void restorePush(userId).catch(() => undefined); }, [userId]);
   const from = location.pathname + location.search;
 
   if (loading) return <Loading label="Opening your study" />;
