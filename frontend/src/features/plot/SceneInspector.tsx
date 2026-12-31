@@ -76,7 +76,7 @@ export function SceneInspector({ scene, onDeleted }: { scene: Scene; onDeleted: 
         <label><span className="label">Time in the story</span><input className="field" placeholder="e.g. third night of the thaw" value={v.in_world_time ?? ''} maxLength={200} onChange={(e) => form.update({ in_world_time: e.target.value || null })} /></label>
       </div>
 
-      <fieldset className="m-0 border-0 p-0">
+      <fieldset className="border-0 p-0">
         <legend className="label">Characters in the scene</legend>
         <div className="flex flex-wrap gap-1.5">
           {characters.data?.map((c) => <button key={c.id} type="button" className="btn btn-sm" aria-pressed={inScene.has(c.id)} onClick={() => toggleCharacter.mutate({ id: c.id, on: !inScene.has(c.id) })}>{c.name}</button>)}
@@ -90,14 +90,14 @@ export function SceneInspector({ scene, onDeleted }: { scene: Scene; onDeleted: 
       {area('outcome', 'Outcome', 5000)}
       {area('content_notes', 'Notes', 20000)}
 
-      <fieldset className="m-0 border-0 p-0">
+      <fieldset className="border-0 p-0">
         <legend className="label">Plot beats</legend>
         {points.data?.length ? points.data.map((p) => (
           <label key={p.id} className="flex items-center gap-2 py-0.5 text-sm"><input type="checkbox" checked={linked.has(p.id)} onChange={(e) => togglePoint.mutate({ id: p.id, on: e.target.checked })} />{p.title}</label>
         )) : <p className="hint">Add beats in the outline view.</p>}
       </fieldset>
 
-      <fieldset className="m-0 space-y-1.5 border-0 p-0">
+      <fieldset className="space-y-1.5 border-0 p-0">
         <legend className="label">Clues, reveals and loose threads (optional)</legend>
         {threads.map((thread, i) => (
           <div key={thread.id} className="flex items-center gap-1">

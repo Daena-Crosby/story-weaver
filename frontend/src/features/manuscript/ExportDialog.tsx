@@ -51,7 +51,7 @@ function ExportForm({ onDone }: { onDone: () => void }) {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
-        <fieldset className="m-0 max-h-56 overflow-y-auto border-0 p-0">
+        <fieldset className="max-h-56 overflow-y-auto border-0 p-0">
           <legend className="label">Chapters</legend>
           {all.map((chapter) => (
             <label key={chapter.id} className="flex items-center gap-2 py-0.5 text-sm">
@@ -65,7 +65,7 @@ function ExportForm({ onDone }: { onDone: () => void }) {
           <pre className="paper m-0 h-52 overflow-auto whitespace-pre-wrap p-3 font-reading text-xs" data-testid="export-preview">{preview.slice(0, 4000)}{preview.length > 4000 ? '\n…' : ''}</pre>
         </div>
       </div>
-      <fieldset className="m-0 flex flex-wrap items-center gap-4 border-0 p-0">
+      <fieldset className="flex flex-wrap items-center gap-4 border-0 p-0">
         <legend className="label">Format</legend>
         {([['docx', 'Word (.docx)'], ['pdf', 'PDF'], ['markdown', 'Markdown']] as [ExportFormat, string][]).map(([value, label]) => (
           <label key={value} className="flex items-center gap-1.5 text-sm"><input type="radio" name="format" value={value} checked={format === value} onChange={() => setFormat(value)} />{label}</label>

@@ -3,7 +3,11 @@ import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useLocatio
 import { EmptyState, ErrorState, Loading } from '../components/ui';
 import { LibraryShell, ProjectShell } from '../components/layout/Shells';
 import { useAuth } from '../features/auth/AuthProvider';
-import { CallbackPage, ForgotPasswordPage, MfaPage, ResetPasswordPage, SignInPage, SignUpPage } from '../features/auth/AuthPages';
+import { CallbackPage } from '../features/auth/CallbackPage';
+import { MfaPage } from '../features/auth/MfaPage';
+import { ForgotPasswordPage, ResetPasswordPage } from '../features/auth/PasswordPages';
+import { SignInPage } from '../features/auth/SignInPage';
+import { SignUpPage } from '../features/auth/SignUpPage';
 import { preferencesOf, useProfile, useTheme } from '../services/profile';
 
 const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(async () => ({ default: (await load())[name] }));
@@ -45,6 +49,14 @@ function PublicTheme() {
 }
 
 const NotFound = () => <div className="p-10"><EmptyState title="No such room" action={<Link className="btn" to="/">Return home</Link>}>The page you asked for does not exist.</EmptyState></div>;
+
+/** Email links fall back to the site root when their destination is not an allowed redirect. */
+function Home() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  if (!params.has('token_hash')) return <LandingPage />;
+  return <Navigate to={`/auth/${params.get('type') === 'recovery' ? 'reset-password' : 'callback'}${search}`} replace />;
+}
 const Root = () => <Suspense fallback={<Loading />}><Outlet /></Suspense>;
 
 const router = createBrowserRouter([
@@ -55,7 +67,7 @@ const router = createBrowserRouter([
       {
         element: <PublicTheme />,
         children: [
-          { path: '/', element: <LandingPage /> },
+          { path: '/', element: <Home /> },
           { path: '/privacy', element: <PrivacyPage /> },
           { path: '/terms', element: <TermsPage /> },
           { path: '/auth/sign-in', element: <SignInPage /> },

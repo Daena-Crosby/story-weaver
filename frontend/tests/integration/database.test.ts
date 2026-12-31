@@ -80,6 +80,18 @@ describe('row level security', () => {
     expect(await sql(ann, 'select id from profiles')).toEqual([{ id: ann.sub }]);
   });
 
+  it('takes the display name from email sign-up or from a sign-in provider', async () => {
+    for (const [email, meta, expected] of [
+      ['typed@example.test', { display_name: 'Ada', full_name: 'Ignored' }, 'Ada'],
+      ['google@example.test', { full_name: 'Grace Hopper', name: 'Grace' }, 'Grace Hopper'],
+      ['microsoft@example.test', { name: 'Katherine' }, 'Katherine'],
+    ] as const) {
+      const { rows } = await db.query<{ id: string }>('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [email, meta]);
+      const profile = await db.query<{ display_name: string }>('select display_name from profiles where id = $1', [rows[0]!.id]);
+      expect(profile.rows[0]!.display_name).toBe(expected);
+    }
+  });
+
   it.each(projectTables)('%s: another user cannot read, change or delete rows', async (table) => {
     const own = await sql<{ n: number }>(ann, `select count(*)::int as n from ${table} where project_id = $1`, [annData.project]);
     expect(own[0]!.n, `fixture should populate ${table}`).toBeGreaterThan(0);
