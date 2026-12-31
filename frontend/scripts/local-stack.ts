@@ -389,7 +389,8 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
         const [column, ...modifiers] = part.split('.');
         return `${identifier(column!)}${modifiers.includes('desc') ? ' desc' : ''}${modifiers.includes('nullsfirst') ? ' nulls first' : modifiers.includes('nullslast') ? ' nulls last' : ''}`;
       }).join(', ');
-      const limit = query.get('limit') ? ` limit ${Number(query.get('limit'))}` : '';
+      // Hosted projects return at most 1000 rows per request (`api.max_rows`).
+      const limit = ` limit ${Math.min(Number(query.get('limit')) || 1000, 1000)}`;
       const offset = query.get('offset') ? ` offset ${Number(query.get('offset'))}` : '';
       const { rows } = await asRole(request, (tx) => tx.query(`select ${columnsOf(query.get('select'))} from ${table}${filter}${order ? ` order by ${order}` : ''}${limit}${offset}`, params));
       return rowsResponse(request, rows);

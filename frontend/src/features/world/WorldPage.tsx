@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { Download, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCurrentProject } from '../../app/projectContext';
 import { EmptyState, ErrorState, Loading, PageHeader, SaveStatus } from '../../components/ui';
@@ -12,6 +12,7 @@ import { formatAgo, slugify } from '../../lib/format';
 import type { Tables } from '../../types/database';
 import { isMapDocument } from '../maps/mapModel';
 import { AiDialog, CopyButton, Suggestion, useAiEnabled, type ContextOption } from '../ai/AiDialog';
+import { StoryBibleDialog } from '../export/StoryBibleDialog';
 
 type Entry = Tables<'world_entries'>;
 type Category = Tables<'world_categories'>;
@@ -192,6 +193,7 @@ export function WorldPage() {
   const [tag, setTag] = useState('');
   const [newCategory, setNewCategory] = useState('');
   const [asking, setAsking] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const categories = categoriesQuery.data ?? [];
   const entries = useMemo(() => entriesQuery.data ?? [], [entriesQuery.data]);
@@ -235,6 +237,7 @@ export function WorldPage() {
     <div className="page-enter">
       <PageHeader eyebrow="Reference library" title="World Archive" description="Places, customs, systems and histories, cross-referenced." actions={<>
         {aiEnabled ? <button type="button" className="btn" onClick={() => setAsking(true)}><Sparkles size={13} />Suggest ideas</button> : null}
+        <button type="button" className="btn" onClick={() => setExportOpen(true)}><Download size={13} />Export</button>
         <button type="button" className="btn btn-primary" onClick={add} disabled={!defaultCategory || create.isPending}><Plus size={14} />New entry</button>
       </>} />
       <div className="grid gap-6 lg:grid-cols-[200px_260px_minmax(0,1fr)]">
@@ -292,6 +295,7 @@ export function WorldPage() {
           </div>
         )}
       </AiDialog>
+      <StoryBibleDialog open={exportOpen} onOpenChange={setExportOpen} />
     </div>
   );
 }

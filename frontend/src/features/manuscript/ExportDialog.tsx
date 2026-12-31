@@ -6,7 +6,11 @@ import { useRows } from '../../services/rows';
 import { logExport } from '../../services/projects';
 import { friendlyError } from '../../services/errors';
 import { downloadBlob } from '../../lib/format';
-import { heading, hasUnsupportedPdfCharacters, renderExport, toMarkdown, type ExportFormat, type Manuscript } from '../../lib/manuscriptExport';
+import { toMarkdown } from '../../lib/export/markdown';
+import { chapterSections, type ExportDocument } from '../../lib/export/model';
+import { hasUnsupportedPdfCharacters } from '../../lib/export/pdf';
+import { renderExport } from '../../lib/export/render';
+import { ExportFields, PdfCharacterWarning, useExportSettings } from '../export/ExportFields';
 import { flushAllChapters, type Chapter } from './chapterSavers';
 
 export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -20,22 +24,27 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 function ExportForm({ onDone }: { onDone: () => void }) {
   const project = useCurrentProject();
   const chapters = useRows('chapters', project.id);
+  const settings = useExportSettings(project.title);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const [format, setFormat] = useState<ExportFormat>('docx');
   const [busy, setBusy] = useState(false);
 
   const all = (chapters.data ?? []) as unknown as Chapter[];
-  const manuscript: Manuscript = { title: project.title, chapters: all.filter((c) => !excluded.has(c.id)).map((c) => ({ number: c.number, title: c.title, doc: c.content_doc })) };
-  const preview = toMarkdown(manuscript);
+  const documentFrom = (source: Chapter[]): ExportDocument => ({
+    title: settings.documentTitle,
+    author: settings.author.trim() || undefined,
+    sections: chapterSections(source.filter((c) => !excluded.has(c.id))),
+  });
+  const current = documentFrom(all);
+  const preview = toMarkdown(current);
 
   const download = async () => {
     setBusy(true);
     try {
       await flushAllChapters();
       const fresh = (await chapters.refetch()).data as unknown as Chapter[];
-      const result = await renderExport({ title: project.title, chapters: fresh.filter((c) => !excluded.has(c.id)).map((c) => ({ number: c.number, title: c.title, doc: c.content_doc })) }, format);
+      const result = await renderExport(documentFrom(fresh), settings.format, settings.options);
       downloadBlob(result.blob, result.filename);
-      await logExport(project.id, format);
+      await logExport(project.id, settings.format);
       toast.success(`Downloaded ${result.filename}`);
       onDone();
     } catch (error) {
@@ -53,26 +62,24 @@ function ExportForm({ onDone }: { onDone: () => void }) {
       <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
         <fieldset className="max-h-56 overflow-y-auto border-0 p-0">
           <legend className="label">Chapters</legend>
-          {all.map((chapter) => (
-            <label key={chapter.id} className="flex items-center gap-2 py-0.5 text-sm">
-              <input type="checkbox" checked={!excluded.has(chapter.id)} onChange={(e) => setExcluded((set) => { const next = new Set(set); if (e.target.checked) next.delete(chapter.id); else next.add(chapter.id); return next; })} />
-              <span className="truncate">{chapter.number}. {heading({ number: chapter.number, title: chapter.title, doc: chapter.content_doc })}</span>
-            </label>
-          ))}
+          {chapterSections(all).map((section, index) => {
+            const chapter = [...all].sort((a, b) => a.number - b.number)[index]!;
+            return (
+              <label key={chapter.id} className="flex items-center gap-2 py-0.5 text-sm">
+                <input type="checkbox" checked={!excluded.has(chapter.id)} onChange={(e) => setExcluded((set) => { const next = new Set(set); if (e.target.checked) next.delete(chapter.id); else next.add(chapter.id); return next; })} />
+                <span className="truncate">{chapter.number}. {section.title}</span>
+              </label>
+            );
+          })}
         </fieldset>
-        <div>
+        <div className="min-w-0">
           <p className="label">Preview</p>
           <pre className="paper m-0 h-52 overflow-auto whitespace-pre-wrap p-3 font-reading text-xs" data-testid="export-preview">{preview.slice(0, 4000)}{preview.length > 4000 ? '\n…' : ''}</pre>
         </div>
       </div>
-      <fieldset className="flex flex-wrap items-center gap-4 border-0 p-0">
-        <legend className="label">Format</legend>
-        {([['docx', 'Word (.docx)'], ['pdf', 'PDF'], ['markdown', 'Markdown']] as [ExportFormat, string][]).map(([value, label]) => (
-          <label key={value} className="flex items-center gap-1.5 text-sm"><input type="radio" name="format" value={value} checked={format === value} onChange={() => setFormat(value)} />{label}</label>
-        ))}
-      </fieldset>
-      {format === 'pdf' && hasUnsupportedPdfCharacters(manuscript) ? <p role="alert" className="border border-oxblood p-2 text-xs text-danger">Some characters in this text cannot be shown by the PDF font and would be garbled. Choose Word or Markdown to keep them.</p> : null}
-      <div className="flex justify-end"><button type="button" className="btn btn-primary" disabled={busy || !manuscript.chapters.length} onClick={download}>{busy ? 'Preparing…' : 'Download'}</button></div>
+      <ExportFields settings={settings} />
+      {settings.format === 'pdf' && hasUnsupportedPdfCharacters(`${current.title} ${current.author ?? ''} ${preview}`) ? <PdfCharacterWarning /> : null}
+      <div className="flex justify-end"><button type="button" className="btn btn-primary" disabled={busy || !current.sections.length} onClick={download}>{busy ? 'Preparing…' : 'Download'}</button></div>
     </div>
   );
 }

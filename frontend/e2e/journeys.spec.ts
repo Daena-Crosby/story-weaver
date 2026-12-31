@@ -271,6 +271,22 @@ test.describe.serial('a writer\'s journey', () => {
     await expect(page.getByText(/exported the project \(pdf\)/i)).toBeVisible();
   });
 
+  test('exports a story bible of the chosen parts', async () => {
+    await page.goto(`/projects/${projectId}/world`);
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export story bible' });
+    await dialog.getByRole('checkbox', { name: 'Maps' }).uncheck();
+    await dialog.getByRole('radio', { name: 'PDF' }).check();
+    await dialog.getByLabel('Page size').selectOption('a5');
+    const download = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Download' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('the-salt-road-story-bible.pdf');
+    // The embedded font travels with the file.
+    expect((await readFile(await file.path())).toString('latin1')).toContain('Literata');
+    await expect(dialog).toBeHidden();
+  });
+
   test('duplicates and then deletes a project', async () => {
     await page.goto('/library');
     await page.getByRole('button', { name: 'Actions for The Salt Road' }).click();

@@ -19,6 +19,7 @@ import { friendlyError } from '../../services/errors';
 import { downloadBlob, slugify } from '../../lib/format';
 import { useUser } from '../auth/AuthProvider';
 import { ExportDialog } from '../manuscript/ExportDialog';
+import { StoryBibleDialog } from '../export/StoryBibleDialog';
 import { DEFAULT_CATEGORIES, DEFAULT_SCENE_STATUSES } from './constants';
 
 const categorySlug = (name: string) => slugify(name.replace('&', ' ')) || 'category';
@@ -178,6 +179,7 @@ export function ProjectSettingsPage() {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const [exporting, setExporting] = useState(false);
+  const [bible, setBible] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const exportData = async () => {
@@ -218,12 +220,14 @@ export function ProjectSettingsPage() {
       <Section title="Export" description="Take your work with you at any time.">
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn" onClick={() => setExporting(true)}>Export manuscript</button>
+          <button type="button" className="btn" onClick={() => setBible(true)}>Export story bible</button>
           <button type="button" className="btn" disabled={busy} onClick={exportData}>{busy ? 'Gathering…' : 'Export all project data (JSON)'}</button>
         </div>
         <p className="hint">The data export lists stored images but does not embed the image files.</p>
       </Section>
       <Section title="Delete project" description="This cannot be undone."><button type="button" className="btn btn-danger" onClick={remove}>Delete this project</button></Section>
       <ExportDialog open={exporting} onOpenChange={setExporting} />
+      <StoryBibleDialog open={bible} onOpenChange={setBible} />
     </div>
   );
 }
