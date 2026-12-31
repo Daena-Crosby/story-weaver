@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import Placeholder from '@tiptap/extension-placeholder';
 import {
-  Bold, ChevronDown, ChevronUp, Eye, Focus, Italic, Link2, List, ListOrdered, ListTree, Minimize2, Minus, PanelRight, Quote, Redo2,
+  ALargeSmall, Bold, ChevronDown, ChevronUp, Eye, Focus, Italic, Link2, List, ListOrdered, ListTree, Minimize2, Minus, PanelRight, Quote, Redo2,
   Replace, Search, Strikethrough, Underline, Undo2, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,7 +15,8 @@ import { formatAgo, formatNumber } from '../../lib/format';
 import { Modal, SaveStatus } from '../../components/ui';
 import { supabase } from '../../services/supabase';
 import { friendlyError, unwrap } from '../../services/errors';
-import { preferencesOf, useProfile } from '../../services/profile';
+import { preferencesOf, useProfile, useTextSize } from '../../services/profile';
+import { TextSizeControl } from '../../components/TextSizeControl';
 import { useUser } from '../auth/AuthProvider';
 import { chapterSaver, liveWordCount, patchChapterCache, preserveAsVersion, type Chapter } from './chapterSavers';
 import { Find, findState, replaceAll, replaceCurrent, setFind } from './findPlugin';
@@ -116,6 +117,8 @@ export function ChapterEditor({ chapter, chrome, onReplaced }: { chapter: Chapte
   const [words, setWords] = useState(chapter.word_count);
   const [preview, setPreview] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [sizing, setSizing] = useState(false);
+  const [textSize, setTextSize] = useTextSize(user.id);
   const [linking, setLinking] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>();
   const [resolving, setResolving] = useState(false);
@@ -243,12 +246,14 @@ export function ChapterEditor({ chapter, chrome, onReplaced }: { chapter: Chapte
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2">
           {preview ? <p className="meta text-[10px]">Preview · read only</p> : <Toolbar editor={editor} onFind={() => setFinding((v) => !v)} onLink={openLink} />}
           <div className="flex items-center gap-1">
+            <button type="button" className="btn btn-sm btn-quiet" aria-expanded={sizing} onClick={() => setSizing((v) => !v)}><ALargeSmall size={14} />Text size</button>
             <button type="button" className="btn btn-sm btn-quiet" aria-pressed={preview} onClick={() => setPreview((v) => !v)}><Eye size={13} />Preview</button>
             <button type="button" className="btn btn-sm btn-quiet" onClick={async () => { await saver.flush(); chrome.onExport(); }}>Export</button>
             <button type="button" className="btn btn-sm btn-quiet" aria-pressed={chrome.focus} onClick={chrome.onToggleFocus}>{chrome.focus ? <Minimize2 size={13} /> : <Focus size={13} />}{chrome.focus ? 'Leave focus' : 'Focus'}</button>
             {chrome.focus ? null : <button type="button" className="btn btn-sm btn-quiet" aria-pressed={chrome.inspectorOpen} onClick={chrome.onToggleInspector}><PanelRight size={13} />Notes</button>}
           </div>
         </div>
+        {sizing ? <div className="max-w-sm border-t border-line px-3 py-2"><TextSizeControl value={textSize} onChange={setTextSize} preview={false} /></div> : null}
         {finding ? <FindBar editor={editor} onClose={() => { setFinding(false); editor.commands.focus(); }} /> : null}
       </div>
 

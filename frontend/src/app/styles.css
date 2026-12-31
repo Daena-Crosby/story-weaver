@@ -140,6 +140,11 @@
   .panel { border: 1px solid var(--line); background: var(--surface); }
   .rule { border: 0; border-top: 1px solid var(--line-strong); box-shadow: 0 3px 0 -2px var(--line); margin: 0; }
 
+  /* Black marble for the pages outside the study; never behind the manuscript. */
+  .marble { position: relative; isolation: isolate; }
+  .marble::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url('/marble.svg') center / cover no-repeat #121211; }
+  :root[data-theme='parchment'] .marble::before { display: none; }
+
   /* Paper grain is generated, so no photograph sits behind the author's words. */
   .paper {
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .2 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E"),

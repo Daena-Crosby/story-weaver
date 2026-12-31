@@ -12,9 +12,31 @@ enable_signup = true
 enable_confirmations = true
 secure_password_change = true
 
+# Hosted projects do not read these; paste the files into the dashboard's email templates.
+[auth.email.template.confirmation]
+subject = "Confirm your email for Story Weavers"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Story Weavers password"
+content_path = "./supabase/templates/recovery.html"
+
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true
+
+# Sign-in providers. Hosted projects are configured in the dashboard; see README.md.
+# To try them on a local Supabase stack, set enabled = true and export the two variables.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+
+[auth.external.azure]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_AZURE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_AZURE_SECRET)"
+url = "https://login.microsoftonline.com/common"
 
 [storage]
 file_size_limit = "10MiB"
@@ -29,4 +51,9 @@ import_map = "./functions/deno.json"
 
 [functions.delete-account]
 verify_jwt = true
+import_map = "./functions/deno.json"
+
+# Called by the database scheduler, which authenticates with REMINDER_CRON_SECRET instead of a user.
+[functions.send-reminders]
+verify_jwt = false
 import_map = "./functions/deno.json"
