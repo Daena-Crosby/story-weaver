@@ -193,6 +193,26 @@
 
 [data-sonner-toast] { border-radius: 2px !important; font-family: var(--font-sans) !important; }
 
+/* Small and touch screens. Unlayered, so these outrank component and utility classes. */
+@media (max-width: 767px), (pointer: coarse) {
+  /* iOS zooms the page when a focused field is smaller than this. */
+  input, select, textarea, .field { font-size: 16px; }
+  .swatch { width: 44px; height: 44px; }
+  input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; flex-shrink: 0; }
+  label:has(> input[type='checkbox']), label:has(> input[type='radio']) { min-height: 44px; }
+  footer a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  /* In the base layer so that these outrank even `!important` utilities. */
+  @layer base {
+    .btn, select, input:not([type='checkbox'], [type='radio']), [role='menuitem'], nav[aria-label='Project'] a, .index-row { min-height: 44px !important; }
+    .btn-sm, .btn-icon { min-width: 44px !important; }
+  }
+}
+
+/* A fading edge shows that the formatting toolbar scrolls sideways. */
+@media (max-width: 639px) {
+  [role='toolbar'][aria-label='Formatting'] { padding-right: 32px; mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+}
+
 @keyframes settle { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
