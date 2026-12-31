@@ -194,6 +194,17 @@ describe('abuse limits', () => {
     await expect(sql(ben, `select * from search_workspace('lamp')`)).resolves.toBeDefined();
   });
 
+  it('rate-limits project duplication and notification set-up', async () => {
+    const busy = await createUser('copier@example.test');
+    const fill = (action: string, seconds: number, hits: number) => db.query(
+      `insert into rate_limits (key, window_start, hits) values ($1, to_timestamp(floor(extract(epoch from now()) / $2) * $2), $3)`, [`${action}:${busy.sub}`, seconds, hits]);
+    await fill('duplicate', 3600, 20);
+    await fill('push', 3600, 30);
+    const project = await one<{ id: string }>(busy, `insert into projects (title) values ('Once') returning id`);
+    await expect(sql(busy, 'select duplicate_project($1)', [project.id])).rejects.toThrow(/Too many requests/);
+    await expect(sql(busy, `select save_push_subscription('https://fcm.googleapis.com/x', 'k', 'a')`)).rejects.toThrow(/Too many requests/);
+  });
+
   it('refuses oversized records', async () => {
     const huge = 'x'.repeat(600_000);
     await expect(sql(ann, `update characters set profile = jsonb_build_object('history', $2::text) where id = $1`, [annData.alice, huge])).rejects.toThrow(/check constraint/);

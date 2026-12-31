@@ -217,6 +217,26 @@ describe('server functions', () => {
     expect(await (await run(stack.cronSecret)).json()).toEqual({ sent: 0, removed: 0, failed: 0 });
   });
 
+  it('refuses oversized requests and other websites', async () => {
+    const supabase = await signUp('outsider@example.test');
+    const token = (await supabase.auth.getSession()).data.session!.access_token;
+    const call = (body: string, origin?: string) => fetch(`${stack.url}/functions/v1/ai-generate`, {
+      method: 'POST', body, headers: { Authorization: `Bearer ${token}`, ...(origin ? { Origin: origin } : {}) },
+    });
+    expect((await call(JSON.stringify({ prompt: 'x'.repeat(70_000) }))).status).toBe(413);
+    const foreign = await call('{}', 'https://evil.example');
+    expect(foreign.status).toBe(403);
+    expect(foreign.headers.get('access-control-allow-origin')).toBeNull();
+    expect((await call('{}', 'http://localhost:5173')).headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+  });
+
+  it('limits repeated password guesses on account deletion', async () => {
+    const supabase = await signUp('guesser@example.test');
+    const attempt = () => invoke(supabase, 'delete-account', { confirm: 'DELETE', password: 'wrong password 1' });
+    for (let i = 0; i < 5; i += 1) expect((await attempt()).status).toBe(403);
+    expect((await attempt()).status).toBe(429);
+  });
+
   it('supports password recovery through the emailed link', async () => {
     const supabase = await signUp('forgetful@example.test');
     await supabase.auth.resetPasswordForEmail('forgetful@example.test', { redirectTo: 'http://localhost:5173/auth/callback' });

@@ -187,7 +187,16 @@ npx playwright install chromium    # once
 npm run test:e2e    # browser journeys, accessibility and four screen widths
 ```
 
-Tests run against the development stack; no accounts are needed. GitHub Actions repeats them, type-checks the Edge Functions and runs isolation tests against a real local Supabase. Google and Microsoft sign-in, email rendering in mail clients and push delivery need a manual check.
+Tests run against the development stack; no accounts are needed. GitHub Actions repeats them, type-checks the Edge Functions and runs isolation tests against a real local Supabase.
+
+**Check by hand** before a release; automated tests cannot cover these:
+
+- [ ] Sign in with a real Google account and a real Microsoft account; cancel once; link one to an existing email account.
+- [ ] Confirmation and reset emails in Gmail and Outlook, including the buttons, opened on a different device.
+- [ ] A real push notification on your computer, and on a phone with the site added to the Home Screen.
+- [ ] Writing on a real phone: keyboard, toolbar scrolling, menus.
+- [ ] A PDF and a Word export opened in Word or another word processor.
+- [ ] A screen-reader pass through sign-in and the editor; Safari and Firefox.
 
 ## Build and deploy
 
