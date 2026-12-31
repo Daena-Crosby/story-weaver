@@ -10,6 +10,11 @@ import { thirdPartyNotices } from './scripts/third-party-notices.ts';
 const local = fileURLToPath(new URL('.', import.meta.url));
 const envDir = ['.env', '.env.local'].some((file) => existsSync(`${local}${file}`)) ? local : fileURLToPath(new URL('..', import.meta.url));
 
+// A deployment without these would build but show only a configuration error, so fail it instead.
+if (process.env.VERCEL && !(process.env.VITE_SUPABASE_URL && (process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY))) {
+  throw new Error('Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for this Vercel environment.');
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), thirdPartyNotices(local)],
   envDir,

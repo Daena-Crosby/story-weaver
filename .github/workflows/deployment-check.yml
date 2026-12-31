@@ -1,0 +1,35 @@
+# Makes a broken deployment visible. Vercel reports each deployment to GitHub; this checks that the
+# site actually answers and still sends its security headers.
+name: Deployment check
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Site address to check
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE_URL: ${{ inputs.url || github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
+      # Set only if preview deployments are protected (Vercel → Deployment Protection → Automation bypass).
+      BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      - name: The page and its security headers are served
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --location \
+            ${BYPASS:+--header "x-vercel-protection-bypass: $BYPASS"} \
+            --dump-header headers.txt --output page.html "$SITE_URL/auth/sign-in"
+          grep -q '<div id="app">' page.html
+          grep -qi '^content-security-policy:' headers.txt
+          asset=$(grep -o '/assets/[^"]*\.js' page.html | head -n 1)
+          curl --fail --silent --show-error ${BYPASS:+--header "x-vercel-protection-bypass: $BYPASS"} --output /dev/null "$SITE_URL$asset"

@@ -25,6 +25,12 @@ content_path = "./supabase/templates/recovery.html"
 enroll_enabled = true
 verify_enabled = true
 
+# Local stacks only: the browser tests create many accounts in a few minutes.
+[auth.rate_limit]
+email_sent = 1000
+sign_in_sign_ups = 1000
+token_verifications = 1000
+
 # Sign-in providers. Hosted projects are configured in the dashboard; see README.md.
 # To try them on a local Supabase stack, set enabled = true and export the two variables.
 [auth.external.google]
