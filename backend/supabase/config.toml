@@ -1,4 +1,32 @@
 project_id = "story-weavers"
 
-[functions.ai-assist]
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/**", "http://localhost:5183/**", "http://localhost:4173/**"]
+minimum_password_length = 10
+password_requirements = "letters_digits"
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+secure_password_change = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[storage]
+file_size_limit = "10MiB"
+
+[functions.ai-generate]
 verify_jwt = true
+import_map = "./functions/deno.json"
+
+[functions.asset-finalize]
+verify_jwt = true
+import_map = "./functions/deno.json"
+
+[functions.delete-account]
+verify_jwt = true
+import_map = "./functions/deno.json"

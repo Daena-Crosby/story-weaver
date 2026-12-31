@@ -11,6 +11,13 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
+.local-stack
+dist-local
+playwright-report
+test-results
 
 # Editor directories and files
 .vscode/*

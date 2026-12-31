@@ -1,0 +1,10 @@
+# Secrets never belong in git, wherever the file is placed.
+.env
+.env.*
+!.env.example
+
+node_modules/
+.DS_Store
+# Supabase CLI local state
+backend/supabase/.temp/
+backend/supabase/.branches/
