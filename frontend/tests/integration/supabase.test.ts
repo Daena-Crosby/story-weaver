@@ -57,9 +57,13 @@ describe.skipIf(!url || !anonKey || !serviceKey)('isolation on a real Supabase s
     for (const bucket of ['exports', 'manuscript-attachments']) {
       expect((await ann.storage.from(bucket).upload(`${users[0]!.id}/${projectId}/page.html`, file)).error, bucket).not.toBeNull();
     }
-    expect((await ann.functions.invoke('asset-finalize', { body: { bucket: 'world-art', path: objectPath, projectId } })).error).toBeNull();
-    expect((await ann.storage.from('world-art').remove([objectPath])).error).toBeNull();
-    expect((await ann.storage.from('world-art').upload(objectPath, new Blob(['swapped'], { type: 'image/png' }))).error).not.toBeNull();
+    // A file of its own: once removed, the same path must not accept a different file.
+    const inspected = `${users[0]!.id}/${projectId}/inspected.png`;
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN89+rJfwAJrQPcDBEkbAAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    expect((await ann.storage.from('world-art').upload(inspected, new Blob([png], { type: 'image/png' }))).error).toBeNull();
+    expect((await ann.functions.invoke('asset-finalize', { body: { bucket: 'world-art', path: inspected, projectId } })).error).toBeNull();
+    expect((await ann.storage.from('world-art').remove([inspected])).error).toBeNull();
+    expect((await ann.storage.from('world-art').upload(inspected, new Blob(['swapped'], { type: 'image/png' }))).error).not.toBeNull();
     expect((await ann.rpc('search_workspace', { p_query: 'little' })).error).toBeNull();
   });
 
