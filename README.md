@@ -1,34 +1,40 @@
 # Story Weavers
 
-Story Weavers is a local-first writing, worldbuilding, and manuscript-planning workspace.
+A private writing, planning and worldbuilding studio: manuscript editor, character dossiers, plot studio, world archive and an editable map room, on React, Vite and Supabase.
 
-## Project Structure
+## Run it
 
-- `frontend/`: React and Vite client application.
-- `backend/`: Supabase migrations and authenticated Edge Functions.
+You need Node 22.13 or later. This project uses **npm**.
 
-## Run Locally
+**Without any cloud account** (recommended for trying it out):
 
 ```powershell
 cd frontend
 npm install
-npm run dev
+npm run dev:local
 ```
 
-Use `npm run build` for a production compile and `npm test` for the Vitest suite.
+Open <http://localhost:5173>. Emails are not sent; follow confirmation links at <http://127.0.0.1:54321/__dev/mail>. Data is kept in `frontend/.local-stack`.
 
-## Cloud setup
+**Against your Supabase project:** put `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.local` (or `.env.local` at the repository root), then `npm run dev`. See [deployment](docs/DEPLOYMENT.md) for the dashboard settings email sign-up needs.
 
-The frontend works without cloud configuration and stores projects in browser local storage. Backend deployment is optional until authentication and cloud sync are enabled in a configured Supabase project.
+## Scripts (in `frontend/`)
 
-Apply [the initial migration](backend/supabase/migrations/202608070001_initial_schema.sql) to a Supabase project. It creates the owner-scoped `books` table and RLS policy.
+| Command | What it does |
+| --- | --- |
+| `npm run dev:local` / `dev:local:live-ai` | App plus local development stack (fixture AI / real AI) |
+| `npm run dev` | App against the configured Supabase project |
+| `npm run check` | Lint, types, DB checks, tests and build |
+| `npm test` | Unit and integration tests |
+| `npm run test:e2e` | Browser journeys and accessibility scans (first run: `npx playwright install chromium`) |
+| `npm run db:types` | Regenerate database types after a migration |
 
-Deploy the OpenAI proxy only from the Supabase CLI, after setting its secret in the Supabase project:
+## Layout
 
-```powershell
-cd backend
-supabase secrets set OPENAI_API_KEY=your-key FRONTEND_ORIGIN=https://your-frontend.example
-supabase functions deploy ai-assist
-```
+- `frontend/`: React application, tests and the development stack.
+- `backend/supabase/`: SQL migrations and Edge Functions.
+- `docs/`: [audit](docs/IMPLEMENTATION_AUDIT.md), [roadmap](docs/IMPLEMENTATION_ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md), [AI configuration](docs/AI_MODEL_CONFIGURATION.md), [runbook](docs/RUNBOOK.md).
 
-Do not place an OpenAI key in a Vite environment file; client-side `VITE_*` variables are public.
+## Secrets
+
+`.env` files are git-ignored everywhere. Only `VITE_*` values reach the browser; keep the Supabase secret key and the Hugging Face token in `backend/.env` and Supabase function secrets. Templates: [`frontend/.env.example`](frontend/.env.example), [`backend/.env.example`](backend/.env.example).

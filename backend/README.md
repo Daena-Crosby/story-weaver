@@ -1,12 +1,13 @@
-# Story Weavers Backend
+# Story Weavers backend
 
-The backend is a Supabase project. It owns database migrations, row-level security policies, and Edge Functions. The frontend never receives the OpenAI API key.
+A Supabase project: versioned SQL migrations with Row Level Security, and three Edge Functions.
 
-## Deploy
+| Function | Purpose |
+| --- | --- |
+| `ai-generate` | Authorised, validated, rate-limited AI requests |
+| `asset-finalize` | Inspects an uploaded image before it is recorded |
+| `delete-account` | Removes files, then the account |
 
-1. Link a Supabase project from this directory with `supabase link`.
-2. Apply the migration with `supabase db push`.
-3. Set `OPENAI_API_KEY` and `FRONTEND_ORIGIN` as Supabase secrets.
-4. Deploy the function with `supabase functions deploy ai-assist`.
+Each entry point is a few lines of Deno; the logic in `functions/_shared/` is runtime-neutral and tested from `frontend/`.
 
-`ai-assist` rejects requests that do not include a valid Supabase bearer token or originate from the configured frontend origin.
+Never edit an applied migration; add a new one. Setup and deployment: [../docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
