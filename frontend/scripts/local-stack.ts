@@ -2,6 +2,7 @@
 // functions) over PGlite, so the app can run with no cloud account. SQL, RLS and function logic are
 // the real ones; Supabase's own services are not. Never deploy this.
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { PGlite, Transaction } from '@electric-sql/pglite';
@@ -59,7 +60,20 @@ const identifier = (name: string) => {
 };
 
 type User = { id: string; email: string; encrypted_password: string; raw_user_meta_data: Record<string, unknown>; email_confirmed_at: string | null; created_at: string };
-export type Mail = { to: string; type: 'signup' | 'recovery'; link: string; sentAt: string };
+export type Mail = { to: string; type: 'signup' | 'recovery'; link: string; confirmationUrl: string; html: string; sentAt: string };
+
+const TEMPLATES = { signup: 'confirmation.html', recovery: 'recovery.html' } as const;
+
+/** Fills the template constructs the project's emails use; Supabase does this with Go templates. */
+export function renderEmail(type: Mail['type'], values: { RedirectTo: string; TokenHash: string }, data: Record<string, unknown>) {
+  const template = readFileSync(new URL(`../../backend/supabase/templates/${TEMPLATES[type]}`, import.meta.url), 'utf8');
+  const html = template
+    .replace(/{{ if \.Data\.(\w+) }}(.*?){{ else }}(.*?){{ end }}/g, (_, key: string, yes: string, no: string) => data[key] ? yes : no)
+    .replace(/{{ printf "%\.(\d+)s" \.Data\.(\w+) }}/g, (_, length: string, key: string) => escapeHtml(String(data[key]).slice(0, Number(length))))
+    .replace(/{{ \.(RedirectTo|TokenHash) }}/g, (_, key: 'RedirectTo' | 'TokenHash') => escapeHtml(values[key]));
+  const link = /href="([^"]+token_hash=[^"]+)"/.exec(html)![1]!.replace(/&amp;/g, '&');
+  return { html, link };
+}
 
 export type LocalStackOptions = {
   port?: number;
@@ -202,8 +216,10 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
 
   async function sendMail(user: User, type: Mail['type'], redirect: string, challenge: string | null) {
     const token = await newToken(user.id, type, { challenge: challenge ?? undefined });
-    const link = `${url}/auth/v1/verify?token=${token}&type=${type}&redirect_to=${encodeURIComponent(redirect)}`;
-    mail.push({ to: user.email, type, link, sentAt: new Date().toISOString() });
+    const { html, link } = renderEmail(type, { RedirectTo: redirect, TokenHash: token }, user.raw_user_meta_data);
+    // What Supabase's default template would send instead, before the branded ones are installed.
+    const confirmationUrl = `${url}/auth/v1/verify?token=${token}&type=${type}&redirect_to=${encodeURIComponent(redirect)}`;
+    mail.push({ to: user.email, type, link, confirmationUrl, html, sentAt: new Date().toISOString() });
     if (!options.quiet) console.log(`\n[local mail] ${type} link for ${user.email}:\n${link}\n`);
   }
 
@@ -244,6 +260,13 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
       const user = await userByEmail(body.email);
       if (user) await sendMail(user, 'recovery', redirect, body.code_challenge ?? null);
       return json(200, {});
+    }
+    if (path === 'verify' && request.method === 'POST') {
+      const kind = body.type === 'recovery' ? 'recovery' : 'signup';
+      const found = await takeToken(body.token_hash ?? '', kind);
+      if (!found) throw authError(403, 'otp_expired', 'Email link is invalid or has expired');
+      await db.query('update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = $1', [found.user_id]);
+      return json(200, await session((await userById(found.user_id))!, { method: 'otp' }));
     }
     if (path === 'verify') {
       const target = new URL(redirect);

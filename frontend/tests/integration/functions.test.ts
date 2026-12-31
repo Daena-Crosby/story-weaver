@@ -29,7 +29,7 @@ const client = () => createClient(stack.url, stack.anonKey, { auth: { persistSes
 
 async function followMail(email: string, type: 'signup' | 'recovery') {
   const message = stack.mail.filter((m) => m.to === email && m.type === type).at(-1)!;
-  return fetch(message.link, { redirect: 'manual' });
+  return fetch(message.confirmationUrl, { redirect: 'manual' });
 }
 
 async function signUp(email: string): Promise<SupabaseClient> {
@@ -172,6 +172,21 @@ describe('server functions', () => {
   it('still requires the password from accounts that have one', async () => {
     const supabase = await signUp('keeper@example.test');
     expect((await invoke(supabase, 'delete-account', { confirm: 'DELETE' })).status).toBe(403);
+  });
+
+  it('sends branded emails whose one-time token confirms the address, once', async () => {
+    const supabase = client();
+    await supabase.auth.signUp({ email: 'letter@example.test', password: 'Quill and ink 1', options: { data: { display_name: 'Emily <b>' }, emailRedirectTo: 'http://localhost:5173/auth/callback' } });
+    const message = stack.mail.find((m) => m.to === 'letter@example.test')!;
+    expect(message.html).not.toContain('{{');
+    expect(message.html).toContain('Dear Emily &lt;b&gt;,');
+    const link = new URL(message.link);
+    expect(`${link.origin}${link.pathname}`).toBe('http://localhost:5173/auth/callback');
+    expect(link.searchParams.get('type')).toBe('email');
+
+    const token_hash = link.searchParams.get('token_hash')!;
+    expect((await supabase.auth.verifyOtp({ token_hash, type: 'email' })).data.session).not.toBeNull();
+    expect((await client().auth.verifyOtp({ token_hash, type: 'email' })).error?.code).toBe('otp_expired');
   });
 
   it('supports password recovery through the emailed link', async () => {

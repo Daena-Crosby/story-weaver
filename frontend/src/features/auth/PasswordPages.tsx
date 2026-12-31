@@ -10,6 +10,7 @@ import { useAuth } from './AuthProvider';
 import { AuthLayout, FormError, Notice, resetPasswordUrl, useCaptcha } from './AuthLayout';
 import { linkError } from './linkError';
 import { email, newPassword } from './schemas';
+import { TokenConfirmation } from './TokenConfirmation';
 import { useSettled } from './useSettled';
 
 export function ForgotPasswordPage() {
@@ -25,7 +26,7 @@ export function ForgotPasswordPage() {
   });
   return (
     <AuthLayout eyebrow="Account recovery" title="Reset your password" footer={<p><Link className="text-accent" to="/auth/sign-in">Return to sign in</Link></p>}>
-      {sent ? <Notice>If an account exists for that address, a reset link is on its way. Open it in this browser.</Notice> : (
+      {sent ? <Notice>If an account exists for that address, a reset link is on its way. Check your inbox.</Notice> : (
         <form className="space-y-4" onSubmit={submit} noValidate>
           <Field label="Email" error={errors.email?.message}><input className="field" type="email" autoComplete="email" {...register('email')} /></Field>
           {captcha.widget}
@@ -39,7 +40,7 @@ export function ForgotPasswordPage() {
 
 export function ResetPasswordPage() {
   const { session, loading, mfaRequired } = useAuth();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const settled = useSettled(2500);
   const [hadCode] = useState(() => params.has('code'));
@@ -50,6 +51,7 @@ export function ResetPasswordPage() {
     defaultValues: { password: '', repeat: '' },
   });
   const failed = linkError(params);
+  const tokenHash = params.get('token_hash');
 
   const submit = handleSubmit(async ({ password }) => {
     const { error } = await supabase.auth.updateUser({ password });
@@ -57,6 +59,14 @@ export function ResetPasswordPage() {
     else setDone(true);
   });
 
+  if (tokenHash && !failed) {
+    return (
+      <AuthLayout eyebrow="Account recovery" title="Choose a new password">
+        <TokenConfirmation tokenHash={tokenHash} type="recovery" label="Continue" description="Continue to set a new password for your account."
+          onVerified={() => setParams({}, { replace: true })} />
+      </AuthLayout>
+    );
+  }
   if (mfaRequired) return <Navigate to="/auth/mfa" replace state={{ from: '/auth/reset-password' }} />;
   if (!session && (loading || (!failed && !settled && hadCode))) return <Loading label="Checking your link" />;
 

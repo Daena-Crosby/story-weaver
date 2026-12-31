@@ -305,11 +305,16 @@ test.describe.serial('a writer\'s journey', () => {
     await fresh.getByLabel('Email').fill(email);
     await fresh.getByRole('button', { name: 'Send reset link' }).click();
     await expect(fresh.getByRole('status')).toContainText('reset link is on its way');
-    await fresh.goto(await emailedLink(email));
-    await fresh.getByLabel('New password', { exact: true }).fill('A different phrase 2');
-    await fresh.getByLabel('Repeat new password').fill('A different phrase 2');
-    await fresh.getByRole('button', { name: 'Save new password' }).click();
-    await expect(fresh.getByText('Your password has been changed.')).toBeVisible();
+    // Opened on "another device": a browser that never asked for the reset.
+    const otherDevice = await browser.newContext();
+    const inbox = await otherDevice.newPage();
+    await inbox.goto(await emailedLink(email));
+    await inbox.getByRole('button', { name: 'Continue' }).click();
+    await inbox.getByLabel('New password', { exact: true }).fill('A different phrase 2');
+    await inbox.getByLabel('Repeat new password').fill('A different phrase 2');
+    await inbox.getByRole('button', { name: 'Save new password' }).click();
+    await expect(inbox.getByText('Your password has been changed.')).toBeVisible();
+    await otherDevice.close();
     await context.close();
 
     const again = await browser.newContext();

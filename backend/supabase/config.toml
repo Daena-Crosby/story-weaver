@@ -12,6 +12,15 @@ enable_signup = true
 enable_confirmations = true
 secure_password_change = true
 
+# Hosted projects do not read these; paste the files into the dashboard's email templates.
+[auth.email.template.confirmation]
+subject = "Confirm your email for Story Weavers"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Story Weavers password"
+content_path = "./supabase/templates/recovery.html"
+
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true
