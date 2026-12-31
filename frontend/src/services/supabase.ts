@@ -13,7 +13,7 @@ export const isConfigured = Boolean(url && anonKey);
 export const isLocalStack = import.meta.env.VITE_LOCAL_STACK === 'true';
 
 // PKCE is the recommended flow for a browser-only app. The session is kept by supabase-js in
-// browser storage and refreshed automatically; it is not an HTTP-only cookie (see docs/SECURITY.md).
+// browser storage and refreshed automatically; it is not an HTTP-only cookie (see README.md).
 export const supabase: SupabaseClient<Database> = createClient<Database>(url || 'http://unconfigured.invalid', anonKey || 'unconfigured', {
   auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });

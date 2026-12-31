@@ -114,7 +114,7 @@ function AiForm<F extends AiFeature>({ feature, projectId, options, preselected 
       </label>
       {problem ? (
         <p role="alert" className="border border-oxblood p-3 text-sm text-danger">
-          {problem.message}{problem.code === 'ai_not_configured' ? ' See docs/AI_MODEL_CONFIGURATION.md.' : ''}
+          {problem.message}{problem.code === 'ai_not_configured' ? ' See the Hugging Face section of README.md.' : ''}
         </p>
       ) : null}
       <button type="submit" className="btn btn-primary" disabled={busy || !consent || !prompt.trim()}><Sparkles size={14} />{busy ? 'Asking…' : 'Generate'}</button>
