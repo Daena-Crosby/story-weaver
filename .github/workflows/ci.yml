@@ -3,7 +3,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'ci/**', 'security/**', 'test/**']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,6 +17,7 @@ jobs:
   quality:
     name: Lint, types, tests, build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -46,17 +48,19 @@ jobs:
   edge-functions:
     name: Edge Functions (Deno check)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check --config deno.json ai-generate/index.ts asset-finalize/index.ts delete-account/index.ts
+      - run: deno check --config deno.json ai-generate/index.ts asset-finalize/index.ts delete-account/index.ts send-reminders/index.ts
         working-directory: backend/supabase/functions
 
   e2e-local:
     name: End-to-end (local stack)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: quality
     defaults:
       run:
@@ -80,6 +84,7 @@ jobs:
   supabase:
     name: Migrations, isolation and end-to-end on Supabase
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: quality
     steps:
       - uses: actions/checkout@v4
@@ -90,7 +95,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0
       - name: Start Supabase and apply every migration to an empty database
         run: supabase start
         working-directory: backend

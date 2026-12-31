@@ -11,8 +11,8 @@ export async function emailedLink(email: string): Promise<string> {
       const search = await (await fetch(`${base}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json() as { messages?: { ID: string }[] };
       if (search.messages?.length) {
         const message = await (await fetch(`${base}/api/v1/message/${search.messages[0]!.ID}`)).json() as { Text: string };
-        const link = /https?:\/\/\S*\/auth\/v1\/verify\S*/.exec(message.Text)?.[0];
-        if (link) return link.replace(/[)\]>]+$/, '');
+        const link = /https?:\/\/[^\s()[\]<>]*token_hash=[^\s()[\]<>]+/.exec(message.Text)?.[0];
+        if (link) return link.replace(/&amp;/g, '&');
       }
     } else {
       const mail = await (await fetch(`${base}/__dev/mail?to=${encodeURIComponent(email)}`)).json() as { link: string }[];
@@ -31,6 +31,7 @@ export async function register(page: Page, email: string, name = 'Ada') {
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Confirm your email' })).toBeVisible();
   await page.goto(await emailedLink(email));
+  await page.getByRole('button', { name: 'Confirm my email' }).click();
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByRole('heading', { name: 'The Catalogue' })).toBeVisible();
 }

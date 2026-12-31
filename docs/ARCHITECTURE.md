@@ -3,14 +3,14 @@
 ## System overview
 
 ```
-Browser (React SPA on Vercel)
-  |  supabase-js with the public anon key and the user's JWT
-  v
-Supabase
-  |- Auth            email/password, verification, reset, TOTP MFA
-  |- Postgres        system of record; Row Level Security on every user-owned table
-  |- Storage         private buckets, signed URLs
-  '- Edge Functions  ai-generate, asset-finalize, delete-account
+Browser (React SPA on Vercel) <-- Web Push -- browser vendor's push service
+  |  supabase-js with the public key and the user's JWT                 ^
+  v                                                                     |
+Supabase                                                                |
+  |- Auth            email, Google, Microsoft, TOTP MFA                 |
+  |- Postgres        system of record; Row Level Security; pg_cron      |
+  |- Storage         private buckets, signed URLs                       |
+  '- Edge Functions  ai-generate, asset-finalize, delete-account, send-reminders
                         |
                         v
                      Hugging Face (server-side token only)
@@ -23,16 +23,19 @@ No Redis and no worker are deployed. See "Background jobs" below.
 ```
 frontend/
   src/app/           providers, router, guards
-  src/components/    ui (primitives), layout, feedback
+  src/components/    shared UI and layout
   src/features/      one folder per product area
-  src/services/      shared typed Supabase access (some features also call Supabase directly)
-  src/lib/           pure logic (word counting, document conversion, autosave)
+  src/services/      shared Supabase access (some features also call Supabase directly)
+  src/lib/           pure logic (autosave, document conversion, export renderers, story bible)
   src/types/         generated database types
-  scripts/           type generation, migration guard, local dev stack
+  public/            service worker, web app manifest, icons, marble texture
+  scripts/           development stack and generators (types, marble, icons, notices)
   e2e/               Playwright journeys
 backend/supabase/
   migrations/        versioned SQL
   functions/         Deno entry points plus runtime-neutral logic in _shared/
+  templates/         confirmation and password reset emails
+  snippets/          one-time SQL run by hand (reminder schedule)
 docs/
 ```
 
@@ -50,19 +53,22 @@ The browser is untrusted. It may read and write only what RLS allows.
 | Upload validation | `asset-finalize` checks file signature, size and dimensions before an asset row exists |
 | AI access, rate limits, job records | `ai-generate`, after checking ownership with the caller's JWT |
 
-One deliberate deviation from PRD 8.2: exports are generated in the browser from rows the user can already read, which avoids sending manuscripts through another service.
+One deliberate deviation from PRD 8.2: exports are generated in the browser from rows the user can already read, which avoids sending manuscripts through another service. Every export becomes one document model (titled sections of rich text) with a renderer each for PDF, Word and Markdown.
 
-The browser reaches Supabase from `src/services/` and also directly from several feature components (auth, account, inspector, maps, overview, search and the chapter savers).
+The browser reaches Supabase from `src/services/` and also directly from several feature components (auth, account, inspector, maps, search and the chapter savers).
 
 ## Authentication and authorization
 
-- `supabase-js` uses the PKCE flow. It stores the session in browser storage and refreshes it. This is **not** an HTTP-only cookie session; see `SECURITY.md`.
+- `supabase-js` uses the PKCE flow. It stores the session in browser storage and refreshes it. This is **not** an HTTP-only cookie session.
+- Google and Microsoft buttons appear when the project has them enabled. The destination page is kept for the tab across the redirect, and only paths inside the app are accepted.
+- Emailed links carry a one-time token that is verified only when the reader presses a button, so they work on any device.
+- Accounts without a password are deleted only within ten minutes of signing in with their provider.
 - Route guards redirect signed-out users and preserve the return path. A `SIGNED_OUT` event clears cached data.
 - Users who enrol TOTP must reach assurance level `aal2`. Restrictive RLS policies enforce this in the database, not only in the UI.
 
 ## Data model
 
-`profiles`, `series`, `projects`, `chapters`, `chapter_versions`, `characters`, `character_relationships`, `character_arc_milestones`, `scenes`, `scene_characters`, `plot_points`, `plot_point_scenes`, `world_categories`, `world_entries`, `world_entry_links`, `entity_references`, `maps`, `assets`, `writing_sessions`, `activity_events`, `ai_jobs`, `rate_limits`.
+`profiles`, `series`, `projects`, `chapters`, `chapter_versions`, `characters`, `character_relationships`, `character_arc_milestones`, `scenes`, `scene_characters`, `plot_points`, `plot_point_scenes`, `world_categories`, `world_entries`, `world_entry_links`, `entity_references`, `maps`, `assets`, `writing_sessions`, `daily_word_totals`, `reminder_settings`, `push_subscriptions`, `reminder_deliveries`, `activity_events`, `ai_jobs`, `rate_limits`.
 
 - Ownership path: `projects.owner_id`; every child row carries `project_id`.
 - JSONB holds only documents (manuscript, map) and open-ended attributes (character profile, world attributes, settings).
@@ -87,9 +93,13 @@ Private buckets: `project-covers`, `character-portraits`, `world-art`, `map-asse
 4. It builds a versioned prompt that marks project content as untrusted data, calls the provider with a timeout and bounded retries, and validates the output.
 5. The author previews the result and chooses what to keep. The model cannot write to the database.
 
+## Daily word goal reminders
+
+Saving a chapter adds the change in words to `daily_word_totals` under the writer's local date (`profiles.timezone`). `pg_cron` calls `send-reminders` every 15 minutes with a shared secret. `claim_due_reminders` returns writers whose reminder time passed within the hour and whose goal is unmet, recording each in `reminder_deliveries` in the same statement so none is sent twice. Expired subscriptions are deleted.
+
 ## Background jobs
 
-Every current operation fits within an Edge Function request. `ai_jobs` already models `queued`, `running`, `succeeded` and `failed`, so a worker (Railway, Node.js) can claim queued rows later without a schema change. Add it when image generation regularly exceeds the function time limit. Redis is not needed: rate limiting is a single Postgres upsert.
+Apart from the reminder schedule, every operation fits within an Edge Function request. `ai_jobs` already models `queued`, `running`, `succeeded` and `failed`, so a worker (Railway, Node.js) can claim queued rows later without a schema change. Add it when image generation regularly exceeds the function time limit. Redis is not needed: rate limiting is a single Postgres upsert.
 
 ## Deployment
 

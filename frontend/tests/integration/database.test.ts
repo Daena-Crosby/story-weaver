@@ -80,6 +80,18 @@ describe('row level security', () => {
     expect(await sql(ann, 'select id from profiles')).toEqual([{ id: ann.sub }]);
   });
 
+  it('takes the display name from email sign-up or from a sign-in provider', async () => {
+    for (const [email, meta, expected] of [
+      ['typed@example.test', { display_name: 'Ada', full_name: 'Ignored' }, 'Ada'],
+      ['google@example.test', { full_name: 'Grace Hopper', name: 'Grace' }, 'Grace Hopper'],
+      ['microsoft@example.test', { name: 'Katherine' }, 'Katherine'],
+    ] as const) {
+      const { rows } = await db.query<{ id: string }>('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [email, meta]);
+      const profile = await db.query<{ display_name: string }>('select display_name from profiles where id = $1', [rows[0]!.id]);
+      expect(profile.rows[0]!.display_name).toBe(expected);
+    }
+  });
+
   it.each(projectTables)('%s: another user cannot read, change or delete rows', async (table) => {
     const own = await sql<{ n: number }>(ann, `select count(*)::int as n from ${table} where project_id = $1`, [annData.project]);
     expect(own[0]!.n, `fixture should populate ${table}`).toBeGreaterThan(0);
@@ -278,11 +290,89 @@ describe('project operations', () => {
   it('removes everything when the account is deleted', async () => {
     const dan = await createUser('dan@example.test');
     await buildProject(dan, 'Dan');
+    await sql(dan, `insert into reminder_settings (user_id, enabled) values ($1, true)`, [dan.sub]);
+    await sql(dan, `select save_push_subscription('https://fcm.googleapis.com/fcm/send/dan', 'k', 'a')`);
     await deleteAuthUser(db, dan.sub);
-    for (const table of ['projects', 'profiles', 'writing_sessions', 'activity_events', 'ai_jobs', 'assets']) {
-      const column = table === 'profiles' ? 'id' : table === 'writing_sessions' ? 'user_id' : 'owner_id';
+    for (const table of ['projects', 'profiles', 'writing_sessions', 'activity_events', 'ai_jobs', 'assets', 'reminder_settings', 'push_subscriptions', 'daily_word_totals']) {
+      const column = table === 'profiles' ? 'id' : ['writing_sessions', 'reminder_settings', 'push_subscriptions', 'daily_word_totals'].includes(table) ? 'user_id' : 'owner_id';
       const { rows } = await db.query<{ n: number }>(`select count(*)::int as n from ${table} where ${column} = $1`, [dan.sub]);
       expect(rows[0]!.n, table).toBe(0);
     }
+  });
+});
+
+describe('daily word goal reminders', () => {
+  type Due = { user_id: string; remaining: number; endpoint: string };
+  const claim = (at: string) => asService(db, async (tx) => (await tx.query<Due>('select * from claim_due_reminders($1)', [at])).rows);
+  let number = 0;
+
+  async function writer(options: { zone?: string; at?: string; goal?: number; words?: Record<string, number>; enabled?: boolean } = {}) {
+    const user = await createUser(`reminded${(number += 1)}@example.test`);
+    await sql(user, `update profiles set timezone = $2, preferences = jsonb_build_object('dailyGoal', $3::int) where id = $1`, [user.sub, options.zone ?? 'UTC', options.goal ?? 500]);
+    await sql(user, `insert into reminder_settings (user_id, enabled, remind_at) values ($1, $2, $3)`, [user.sub, options.enabled ?? true, options.at ?? '19:00']);
+    await sql(user, `select save_push_subscription($1, 'key', 'auth')`, [`https://updates.push.services.mozilla.com/wpush/v2/${number}`]);
+    for (const [date, words] of Object.entries(options.words ?? {})) {
+      await db.query('insert into daily_word_totals (user_id, local_date, words) values ($1, $2, $3)', [user.sub, date, words]);
+    }
+    return user;
+  }
+  const dueFor = async (user: Claims, at: string) => (await claim(at)).filter((row) => row.user_id === user.sub);
+
+  beforeAll(async () => { await db.exec('delete from reminder_settings'); });
+
+  it('reminds once, after the chosen local time, only while the goal is unmet', async () => {
+    const short = await writer({ zone: 'America/New_York', words: { '2030-03-05': 120 } });
+    const done = await writer({ zone: 'America/New_York', words: { '2030-03-05': 500 } });
+    const off = await writer({ zone: 'America/New_York', enabled: false });
+    const noGoal = await writer({ zone: 'America/New_York', goal: 0 });
+    // 18:59 in New York is 23:59 UTC.
+    expect(await claim('2030-03-05T23:59:00Z')).toEqual([]);
+    const sent = await claim('2030-03-06T00:00:00Z');
+    expect(sent.map((r) => [r.user_id, r.remaining])).toEqual([[short.sub, 380]]);
+    expect(await claim('2030-03-06T00:15:00Z')).toEqual([]);
+    for (const user of [done, off, noGoal]) expect(await dueFor(user, '2030-03-06T00:30:00Z')).toEqual([]);
+  });
+
+  it('stops trying an hour after the time, and handles a reminder that crosses midnight', async () => {
+    const late = await writer({ at: '12:00' });
+    expect(await dueFor(late, '2030-04-01T13:00:00Z')).toEqual([]);
+
+    const nightOwl = await writer({ at: '23:50', words: { '2030-04-01': 100 } });
+    // The job runs at 00:05; the reminder belongs to the previous day and its words.
+    expect(await dueFor(nightOwl, '2030-04-02T00:05:00Z')).toMatchObject([{ remaining: 400 }]);
+    const { rows } = await db.query<{ d: string }>('select local_date::text as d from reminder_deliveries where user_id = $1', [nightOwl.sub]);
+    expect(rows).toEqual([{ d: '2030-04-01' }]);
+  });
+
+  it('totals words on the writer\'s own calendar day', async () => {
+    const user = await createUser('antipodes@example.test');
+    await sql(user, `update profiles set timezone = 'Pacific/Kiritimati' where id = $1`, [user.sub]);
+    const project = await one<{ id: string }>(user, `insert into projects (title, genre) values ('Far', 'Mystery') returning id`);
+    const chapter = await one<{ id: string }>(user, `insert into chapters (project_id) values ($1) returning id`, [project.id]);
+    await sql(user, 'select save_chapter($1, 1, $2)', [chapter.id, textToDoc('five words written right here')]);
+    const { rows } = await db.query<{ words: number; expected: boolean }>(
+      `select words, local_date = (now() at time zone 'Pacific/Kiritimati')::date as expected from daily_word_totals where user_id = $1`, [user.sub]);
+    expect(rows).toEqual([{ words: 5, expected: true }]);
+  });
+
+  it('accepts only real push services and keeps subscriptions private', async () => {
+    const user = await writer();
+    for (const endpoint of ['https://evil.example/push', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.example/x', 'https://fcm.googleapis.com@evil.example/x', 'https://169.254.169.254/latest']) {
+      await expect(sql(user, `select save_push_subscription($1, 'k', 'a')`, [endpoint])).rejects.toThrow(/violates check constraint/);
+    }
+    expect(await sql(ben, 'select * from push_subscriptions where user_id = $1', [user.sub])).toEqual([]);
+    await expect(sql(user, `insert into push_subscriptions (user_id, endpoint, p256dh, auth_key) values ($1, 'https://fcm.googleapis.com/a', 'k', 'a')`, [user.sub])).rejects.toThrow(/permission denied/);
+    await expect(sql(user, 'select * from claim_due_reminders()')).rejects.toThrow(/permission denied/);
+    await expect(sql(user, `update profiles set timezone = 'Mars/Olympus' where id = $1`, [user.sub])).rejects.toThrow(/Unknown time zone/);
+  });
+
+  it('moves a browser\'s subscription to whoever signed in on it last', async () => {
+    const first = await writer();
+    const second = await writer();
+    const shared = 'https://web.push.apple.com/shared-computer';
+    await sql(first, `select save_push_subscription($1, 'k', 'a')`, [shared]);
+    await sql(second, `select save_push_subscription($1, 'k', 'a')`, [shared]);
+    const { rows } = await db.query<{ user_id: string }>('select user_id from push_subscriptions where endpoint = $1', [shared]);
+    expect(rows).toEqual([{ user_id: second.sub }]);
   });
 });
