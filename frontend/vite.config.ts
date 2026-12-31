@@ -4,13 +4,14 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { aliases } from './vite.aliases.ts';
+import { thirdPartyNotices } from './scripts/third-party-notices.ts';
 
 // Public VITE_ values may live in frontend/.env.local or in a .env.local at the repository root.
 const local = fileURLToPath(new URL('.', import.meta.url));
 const envDir = ['.env', '.env.local'].some((file) => existsSync(`${local}${file}`)) ? local : fileURLToPath(new URL('..', import.meta.url));
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), thirdPartyNotices(local)],
   envDir,
   resolve: aliases,
   // Pre-bundled so the dev server does not reload the page when a lazy route first needs them.

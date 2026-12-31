@@ -167,7 +167,7 @@ export function ProjectShell() {
           <TopBar projectId={project.id} quiet={writing} onMenu={() => setDrawer(true)} crumbs={<>
             <Link to="/library" className="hidden text-muted no-underline hover:text-fg sm:inline">Library</Link>
             <span className="hidden text-muted sm:inline" aria-hidden="true">/</span>
-            <Menu label="Switch project" trigger={<><BookOpen size={13} /><span className="max-w-40 truncate sm:max-w-64">{project.title}</span><ChevronDown size={12} /></>}
+            <Menu label="Switch project" trigger={<><BookOpen size={13} className="shrink-0" /><span className="min-w-0 max-w-40 truncate sm:max-w-64">{project.title}</span><ChevronDown size={12} className="shrink-0" /></>}
               items={(projects.data ?? []).slice(0, 15).map((p) => ({ label: p.title, onSelect: () => navigate(`/projects/${p.id}/${section}`), disabled: p.id === project.id }))} />
             <span className="hidden text-muted sm:inline" aria-hidden="true">/</span>
             <span className="hidden truncate sm:inline" aria-current="page">{ALL.find((i) => i.path === section)?.label}</span>

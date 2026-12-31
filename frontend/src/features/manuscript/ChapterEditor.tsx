@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import Placeholder from '@tiptap/extension-placeholder';
 import {
-  Bold, ChevronDown, ChevronUp, Eye, Focus, Italic, Link2, List, ListOrdered, ListTree, Minimize2, Minus, PanelRight, Quote, Redo2,
+  ALargeSmall, Bold, ChevronDown, ChevronUp, Download, Eye, Focus, Italic, Link2, List, ListOrdered, ListTree, Minimize2, Minus, PanelRight, Quote, Redo2,
   Replace, Search, Strikethrough, Underline, Undo2, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,10 +12,11 @@ import { editorExtensions } from '../../lib/editorSchema';
 import { docToText, type Doc } from '../../lib/doc';
 import { deleteDraft, draftKey, readDraft, type Draft } from '../../lib/drafts';
 import { formatAgo, formatNumber } from '../../lib/format';
-import { Modal, SaveStatus } from '../../components/ui';
+import { Menu, Modal, SaveStatus } from '../../components/ui';
 import { supabase } from '../../services/supabase';
 import { friendlyError, unwrap } from '../../services/errors';
-import { preferencesOf, useProfile } from '../../services/profile';
+import { preferencesOf, useProfile, useTextSize } from '../../services/profile';
+import { TextSizeControl } from '../../components/TextSizeControl';
 import { useUser } from '../auth/AuthProvider';
 import { chapterSaver, liveWordCount, patchChapterCache, preserveAsVersion, type Chapter } from './chapterSavers';
 import { Find, findState, replaceAll, replaceCurrent, setFind } from './findPlugin';
@@ -116,6 +117,8 @@ export function ChapterEditor({ chapter, chrome, onReplaced }: { chapter: Chapte
   const [words, setWords] = useState(chapter.word_count);
   const [preview, setPreview] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [sizing, setSizing] = useState(false);
+  const [textSize, setTextSize] = useTextSize(user.id);
   const [linking, setLinking] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>();
   const [resolving, setResolving] = useState(false);
@@ -227,28 +230,40 @@ export function ChapterEditor({ chapter, chrome, onReplaced }: { chapter: Chapte
     }
   };
 
+  // One list, shown as buttons on wide screens and as a single menu on phones.
+  const actions = [
+    { label: 'Text size', icon: <ALargeSmall size={14} />, expanded: sizing, onSelect: () => setSizing((v) => !v) },
+    { label: preview ? 'Stop preview' : 'Preview', icon: <Eye size={13} />, pressed: preview, onSelect: () => setPreview((v) => !v) },
+    { label: 'Export', icon: <Download size={13} />, onSelect: () => { void saver.flush().then(chrome.onExport); } },
+    { label: chrome.focus ? 'Leave focus' : 'Focus', icon: chrome.focus ? <Minimize2 size={13} /> : <Focus size={13} />, pressed: chrome.focus, onSelect: chrome.onToggleFocus },
+    ...(chrome.focus ? [] : [{ label: 'Notes', icon: <PanelRight size={13} />, pressed: chrome.inspectorOpen, onSelect: chrome.onToggleInspector }]),
+  ];
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-line bg-surface">
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 max-sm:gap-y-0 max-sm:py-1">
           <button type="button" className="btn btn-quiet btn-sm btn-icon lg:hidden" aria-label="Chapters" onClick={chrome.onOpenNavigator}><ListTree size={15} /></button>
-          <span className="eyebrow shrink-0">Chapter {chapter.number}</span>
-          <input key={chapter.title} aria-label="Chapter title" className="min-w-32 flex-1 border-0 border-b border-transparent bg-transparent font-display text-2xl text-fg focus:border-brass focus:outline-none"
+          <span className="eyebrow shrink-0 max-sm:sr-only">Chapter {chapter.number}</span>
+          <input key={chapter.title} aria-label="Chapter title" className="min-w-0 flex-1 basis-0 border-0 border-b border-transparent bg-transparent font-display !text-xl text-fg focus:border-brass focus:outline-none sm:min-w-32 sm:!text-2xl"
             defaultValue={chapter.title} placeholder="Untitled chapter" maxLength={300}
             onBlur={(e) => { if (e.target.value !== chapter.title) chrome.onTitle(e.target.value); }}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          <SaveStatus phase={save.phase} savedAt={save.savedAt ?? chapter.last_modified_at} onRetry={() => saver.retry()} />
-          <span className="meta text-[10px]" data-testid="word-count">{formatNumber(words)} words{chapter.goal_words ? ` / ${formatNumber(chapter.goal_words)}` : ''}</span>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2">
-          {preview ? <p className="meta text-[10px]">Preview · read only</p> : <Toolbar editor={editor} onFind={() => setFinding((v) => !v)} onLink={openLink} />}
-          <div className="flex items-center gap-1">
-            <button type="button" className="btn btn-sm btn-quiet" aria-pressed={preview} onClick={() => setPreview((v) => !v)}><Eye size={13} />Preview</button>
-            <button type="button" className="btn btn-sm btn-quiet" onClick={async () => { await saver.flush(); chrome.onExport(); }}>Export</button>
-            <button type="button" className="btn btn-sm btn-quiet" aria-pressed={chrome.focus} onClick={chrome.onToggleFocus}>{chrome.focus ? <Minimize2 size={13} /> : <Focus size={13} />}{chrome.focus ? 'Leave focus' : 'Focus'}</button>
-            {chrome.focus ? null : <button type="button" className="btn btn-sm btn-quiet" aria-pressed={chrome.inspectorOpen} onClick={chrome.onToggleInspector}><PanelRight size={13} />Notes</button>}
+          <div className="sm:hidden"><Menu label="Editor actions" items={actions} /></div>
+          <div className="flex items-center gap-2 max-sm:basis-full max-sm:justify-between">
+            <SaveStatus phase={save.phase} savedAt={save.savedAt ?? chapter.last_modified_at} onRetry={() => saver.retry()} />
+            <span className="meta text-[10px]" data-testid="word-count">{formatNumber(words)} words{chapter.goal_words ? ` / ${formatNumber(chapter.goal_words)}` : ''}</span>
           </div>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2 max-sm:pb-1">
+          {preview ? <p className="meta text-[10px]">Preview · read only</p> : <Toolbar editor={editor} onFind={() => setFinding((v) => !v)} onLink={openLink} />}
+          <div className="ml-auto flex items-center gap-1 max-sm:hidden">
+            {actions.map((action) => (
+              <button key={action.label} type="button" className="btn btn-sm btn-quiet" aria-expanded={action.expanded} aria-pressed={action.pressed} onClick={action.onSelect}>{action.icon}{action.label}</button>
+            ))}
+          </div>
+        </div>
+        {sizing ? <div className="max-w-sm border-t border-line px-3 py-2"><TextSizeControl value={textSize} onChange={setTextSize} preview={false} /></div> : null}
         {finding ? <FindBar editor={editor} onClose={() => { setFinding(false); editor.commands.focus(); }} /> : null}
       </div>
 
@@ -270,7 +285,7 @@ export function ChapterEditor({ chapter, chrome, onReplaced }: { chapter: Chapte
       </div>
       <div className="flex items-center justify-between gap-2 border-t border-line bg-surface px-4 py-1.5">
         <SessionInfo chapterId={chapter.id} />
-        <span className="meta text-[10px]">Ctrl S saves now</span>
+        <span className="meta text-[10px] max-md:hidden pointer-coarse:!hidden">Ctrl S saves now</span>
       </div>
 
       <Modal open={linking !== null} onOpenChange={(open) => { if (!open) setLinking(null); }} title="Link">

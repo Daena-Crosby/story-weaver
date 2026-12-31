@@ -363,6 +363,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      daily_word_totals: {
+        Row: {
+          user_id: string;
+          local_date: string;
+          words: number;
+        };
+        Insert: {
+          user_id: string;
+          local_date: string;
+          words?: number;
+        };
+        Update: {
+          user_id?: string;
+          local_date?: string;
+          words?: number;
+        };
+        Relationships: [];
+      };
       entity_references: {
         Row: {
           id: string;
@@ -498,6 +516,7 @@ export type Database = {
           onboarded_at: string | null;
           created_at: string;
           updated_at: string;
+          timezone: string;
         };
         Insert: {
           id: string;
@@ -507,6 +526,7 @@ export type Database = {
           onboarded_at?: string | null;
           created_at?: string;
           updated_at?: string;
+          timezone?: string;
         };
         Update: {
           id?: string;
@@ -516,6 +536,7 @@ export type Database = {
           onboarded_at?: string | null;
           created_at?: string;
           updated_at?: string;
+          timezone?: string;
         };
         Relationships: [];
       };
@@ -569,6 +590,72 @@ export type Database = {
           last_chapter_id?: string | null;
           settings?: Json;
           created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth_key: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth_key: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth_key?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      reminder_deliveries: {
+        Row: {
+          user_id: string;
+          local_date: string;
+          sent_at: string;
+        };
+        Insert: {
+          user_id: string;
+          local_date: string;
+          sent_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          local_date?: string;
+          sent_at?: string;
+        };
+        Relationships: [];
+      };
+      reminder_settings: {
+        Row: {
+          user_id: string;
+          enabled: boolean;
+          remind_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          enabled?: boolean;
+          remind_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          enabled?: boolean;
+          remind_at?: string;
           updated_at?: string;
         };
         Relationships: [];
@@ -854,6 +941,7 @@ export type Database = {
       };
     };
     Functions: {
+      claim_due_reminders: { Args: { p_now?: string }; Returns: { user_id: string; remaining: number; subscription_id: string; endpoint: string; p256dh: string; auth_key: string }[] };
       consume_rate_limit: { Args: { p_key: string; p_limit: number; p_window_seconds: number }; Returns: boolean };
       create_chapter_version: { Args: { p_chapter_id: string; p_label?: string; p_kind?: string }; Returns: string };
       delete_character: { Args: { p_character_id: string; p_reassign_to?: string }; Returns: undefined };
@@ -863,6 +951,7 @@ export type Database = {
       restore_chapter_version: { Args: { p_version_id: string; p_expected_revision: number }; Returns: Json };
       save_chapter: { Args: { p_chapter_id: string; p_expected_revision: number; p_content_doc: Json }; Returns: Json };
       save_map: { Args: { p_map_id: string; p_expected_revision: number; p_document: Json }; Returns: Json };
+      save_push_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth_key: string }; Returns: undefined };
       search_workspace: { Args: { p_query: string; p_project_id?: string }; Returns: { entity_type: string; entity_id: string; project_id: string; project_title: string; title: string; snippet: string; rank: number }[] };
     };
     Enums: Record<string, never>;

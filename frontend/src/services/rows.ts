@@ -3,16 +3,18 @@ import { toast } from 'sonner';
 import type { Database, Tables, TablesInsert, TablesUpdate } from '../types/database';
 import { supabase } from './supabase';
 import { friendlyError, unwrap } from './errors';
+import { readAll } from './readAll';
 
 export type ProjectTable =
   | 'chapters' | 'characters' | 'character_relationships' | 'character_arc_milestones' | 'scenes' | 'scene_characters'
   | 'plot_points' | 'plot_point_scenes' | 'world_categories' | 'world_entries' | 'world_entry_links' | 'entity_references' | 'maps';
 
 const ORDER: Record<ProjectTable, string[]> = {
-  chapters: ['sort_order'], characters: ['sort_order', 'name'], character_relationships: ['created_at'],
-  character_arc_milestones: ['sequence', 'created_at'], scenes: ['sort_order', 'created_at'], scene_characters: ['scene_id'],
-  plot_points: ['sequence', 'created_at'], plot_point_scenes: ['plot_point_id'], world_categories: ['sort_order', 'name'],
-  world_entries: ['name'], world_entry_links: ['created_at'], entity_references: ['created_at'], maps: ['created_at'],
+  // Every list ends in its primary key so that reading it in pages cannot skip or repeat rows.
+  chapters: ['sort_order', 'id'], characters: ['sort_order', 'name', 'id'], character_relationships: ['created_at', 'id'],
+  character_arc_milestones: ['sequence', 'created_at', 'id'], scenes: ['sort_order', 'created_at', 'id'], scene_characters: ['scene_id', 'character_id'],
+  plot_points: ['sequence', 'created_at', 'id'], plot_point_scenes: ['plot_point_id', 'scene_id'], world_categories: ['sort_order', 'name', 'id'],
+  world_entries: ['name', 'id'], world_entry_links: ['created_at', 'id'], entity_references: ['created_at', 'id'], maps: ['created_at', 'id'],
 };
 
 // The typed client cannot express "any one of these tables", so this is the single untyped seam.
@@ -20,15 +22,11 @@ type Untyped = { from: (table: string) => any }; // eslint-disable-line @typescr
 const db = supabase as unknown as Untyped;
 
 export async function listRows<T extends ProjectTable>(table: T, projectId: string): Promise<Tables<T>[]> {
-  const rows: Tables<T>[] = [];
-  const page = 1000;
-  for (let from = 0; ; from += page) {
+  return readAll((from, to) => {
     let query = db.from(table).select('*').eq('project_id', projectId);
     for (const column of ORDER[table]) query = query.order(column);
-    const batch = unwrap<Tables<T>[]>(await query.range(from, from + page - 1));
-    rows.push(...batch);
-    if (batch.length < page) return rows;
-  }
+    return query.range(from, to);
+  });
 }
 
 export async function insertRow<T extends ProjectTable>(table: T, values: TablesInsert<T>): Promise<Tables<T>> {
