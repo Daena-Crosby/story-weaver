@@ -102,7 +102,7 @@ function DetailsForm() {
         </div>
       </div>
       <Field label="Scene statuses" hint="Separate with commas."><input className="field" {...register('statuses')} /></Field>
-      <fieldset className="m-0 border-0 p-0">
+      <fieldset className="border-0 p-0">
         <legend className="label">Custom fields</legend>
         <div className="space-y-2">
           {fields.fields.map((field, index) => (

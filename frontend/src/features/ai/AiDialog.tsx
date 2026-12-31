@@ -95,7 +95,7 @@ function AiForm<F extends AiFeature>({ feature, projectId, options, preselected 
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void generate(); }}>
       <label className="block"><span className="label">Your request</span><textarea className="field" rows={3} maxLength={4000} placeholder={PLACEHOLDERS[feature]} value={prompt} onChange={(e) => setPrompt(e.target.value)} /></label>
       {options.length ? (
-        <fieldset className="m-0 border-0 p-0">
+        <fieldset className="border-0 p-0">
           <legend className="label">Share these records (optional)</legend>
           <div className="max-h-36 overflow-y-auto border border-line p-2">
             {options.map((option) => (

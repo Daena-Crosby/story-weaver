@@ -5,9 +5,10 @@ import { Field, Loading, PageHeader } from '../../components/ui';
 import { useConfirm } from '../../components/ui/confirm';
 import { supabase } from '../../services/supabase';
 import { friendlyError, unwrap } from '../../services/errors';
-import { preferencesOf, useProfile, useUpdateProfile, type Theme } from '../../services/profile';
+import { preferencesOf, useProfile, useTextSize, useUpdateProfile, type Theme } from '../../services/profile';
 import { collectAccount, jsonBlob } from '../../services/exportData';
 import { downloadBlob } from '../../lib/format';
+import { TextSizeControl } from '../../components/TextSizeControl';
 import { useAuth, useUser } from '../auth/AuthProvider';
 import { DeleteAccount } from './DeleteAccount';
 import { PasswordSettings } from './PasswordSettings';
@@ -26,6 +27,7 @@ export function AccountPage() {
   const navigate = useNavigate();
   const profile = useProfile(user.id);
   const update = useUpdateProfile(user.id);
+  const [textSize, setTextSize] = useTextSize(user.id);
   const confirm = useConfirm();
   const [exporting, setExporting] = useState(false);
   if (profile.isPending) return <Loading />;
@@ -78,7 +80,7 @@ export function AccountPage() {
       </Section>
 
       <Section title="Writing" description="Applies to the manuscript editor on every device.">
-        <label className="block"><span className="label">Text size: {prefs.editorSize}px</span><input type="range" min={16} max={22} className="w-full accent-[var(--brass)]" defaultValue={prefs.editorSize} onPointerUp={(e) => set({ editorSize: Number(e.currentTarget.value) })} onKeyUp={(e) => set({ editorSize: Number(e.currentTarget.value) })} /></label>
+        <TextSizeControl value={textSize} onChange={setTextSize} />
         <Field label="Line spacing"><select className="field" value={prefs.editorLeading} onChange={(e) => set({ editorLeading: Number(e.target.value) })}><option value={1.65}>Compact</option><option value={1.75}>Comfortable</option><option value={1.85}>Airy</option></select></Field>
         <Field label="Daily word goal"><input className="field" type="number" min={0} max={100000} defaultValue={prefs.dailyGoal} onBlur={(e) => set({ dailyGoal: Math.max(0, Number(e.target.value) || 0) })} /></Field>
         <p className="hint">Manuscripts always save automatically, 0.7 seconds after you pause.</p>
