@@ -25,7 +25,13 @@ export class HttpError extends Error {
   }
 }
 
-export type Caller = { userId: string; email: string; token: string; db: SupabaseClient; aal: string; hasMfa: boolean };
+export type Caller = {
+  userId: string; email: string; token: string; db: SupabaseClient; aal: string; hasMfa: boolean;
+  /** Identity providers linked to the account; 'email' means it has a password. */
+  providers: string[];
+  /** When this session was authenticated (seconds). Refreshing a token does not change it. */
+  signedInAt: number | null;
+};
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -39,7 +45,7 @@ export async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-function claim(token: string, name: string): string | undefined {
+function claim(token: string, name: string): unknown {
   try {
     const payload = token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
     return JSON.parse(atob(payload))[name];
@@ -48,16 +54,27 @@ function claim(token: string, name: string): string | undefined {
   }
 }
 
+function signedInAt(token: string): number | null {
+  const methods = claim(token, 'amr');
+  const times = (Array.isArray(methods) ? methods as { method?: string; timestamp?: number }[] : [])
+    .filter((entry) => entry.method !== 'token_refresh' && typeof entry.timestamp === 'number')
+    .map((entry) => entry.timestamp!);
+  return times.length ? Math.max(...times) : null;
+}
+
 async function authenticate(request: Request, deps: FunctionDeps): Promise<Caller> {
   const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1];
   if (!token) throw new HttpError(401, 'unauthenticated', 'Sign in to continue.');
   const db = deps.userClient(token);
+  // getUser verifies the token with the auth server, so its claims can then be read.
   const { data, error } = await db.auth.getUser(token);
   if (error || !data.user) throw new HttpError(401, 'unauthenticated', 'Your session has expired. Sign in again.');
   return {
     userId: data.user.id, email: data.user.email ?? '', token, db,
-    aal: claim(token, 'aal') ?? 'aal1',
+    aal: String(claim(token, 'aal') ?? 'aal1'),
     hasMfa: (data.user.factors ?? []).some((factor) => factor.status === 'verified'),
+    providers: (data.user.identities ?? []).map((identity) => identity.provider),
+    signedInAt: signedInAt(token),
   };
 }
 
