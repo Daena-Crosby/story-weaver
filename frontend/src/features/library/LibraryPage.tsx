@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { EmptyState, ErrorState, Field, Loading, Menu, Modal } from '../../components/ui';
 import { useConfirm } from '../../components/ui/confirm';
+import { ReminderBanner } from '../../components/ReminderBanner';
 import { useAssetUrl } from '../../services/assets';
 import { useProfile, preferencesOf } from '../../services/profile';
 import {
@@ -218,6 +219,7 @@ export function LibraryPage() {
 
   return (
     <div className="page-enter">
+      <ReminderBanner />
       <header className="mb-8 grid items-end gap-6 border-b border-line-strong pb-6 md:grid-cols-[1fr_auto]">
         <div>
           <p className="eyebrow">{name ? `The private library of ${name}` : 'Your private library'}</p>

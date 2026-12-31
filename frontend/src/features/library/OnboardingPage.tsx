@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Loading } from '../../components/ui';
+import { TextSizeControl } from '../../components/TextSizeControl';
 import { Wordmark } from '../../components/layout/Wordmark';
 import { DEFAULT_PREFERENCES, preferencesOf, useProfile, useUpdateProfile } from '../../services/profile';
 import { createProject, GENRES } from '../../services/projects';
@@ -45,15 +46,16 @@ export function OnboardingPage() {
   };
 
   return (
+    <div className="marble min-h-screen">
     <main className="mx-auto max-w-2xl px-5 py-10">
       <Wordmark to="/welcome" />
       <div className="page-enter mt-10">
         <p className="eyebrow">Welcome</p>
         <h1 className="page-title mt-1">Arrange your study</h1>
         <p className="mt-2 text-sm text-muted">Everything here is optional and can be changed later.</p>
-        <form className="mt-8 space-y-7" onSubmit={(e) => { e.preventDefault(); void finish(true); }}>
-          <fieldset className="m-0 border-0 p-0">
-            <legend className="label">What do you write?</legend>
+        <form className="mt-8 space-y-8" onSubmit={(e) => { e.preventDefault(); void finish(true); }}>
+          <fieldset className="border-0 p-0">
+            <legend className="label mb-2">What do you write?</legend>
             <div className="flex flex-wrap gap-2">
               {GENRES.map((genre) => (
                 <button key={genre} type="button" className="btn btn-sm" aria-pressed={genres.includes(genre)}
@@ -65,7 +67,7 @@ export function OnboardingPage() {
             <label><span className="label">Kind of project</span><select className="field" value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
             <label><span className="label">Daily word goal</span><input className="field" type="number" min={0} max={100000} value={goal} onChange={(e) => setGoal(e.target.value)} /></label>
           </div>
-          <label className="block"><span className="label">Manuscript text size: {size}px</span><input type="range" min={16} max={22} value={size} onChange={(e) => setSize(Number(e.target.value))} className="w-full accent-[var(--brass)]" /></label>
+          <TextSizeControl value={size} onChange={setSize} />
           <label className="block"><span className="label">First project title</span><input className="field" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="Leave blank to start with an empty library" /></label>
           {problem ? <p className="error-text" role="alert">{problem}</p> : null}
           <div className="flex flex-wrap gap-3">
@@ -75,5 +77,6 @@ export function OnboardingPage() {
         </form>
       </div>
     </main>
+    </div>
   );
 }

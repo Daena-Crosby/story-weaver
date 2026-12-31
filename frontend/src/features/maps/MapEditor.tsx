@@ -239,7 +239,7 @@ export function MapEditor({ map, initial }: { map: MapRow; initial: MapDocument 
         <span className="meta w-11 text-center text-[10px]">{Math.round(scale * 100)}%</span>
         <button type="button" className="btn btn-quiet btn-sm btn-icon" aria-label="Zoom in" onClick={() => canvas.current?.zoom(1.25)}><ZoomIn size={15} /></button>
         <button type="button" className="btn btn-quiet btn-sm btn-icon" aria-label="Fit to view" title="Fit to view" onClick={() => canvas.current?.fit()}><Maximize size={15} /></button>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           <SaveStatus phase={state.phase} savedAt={state.savedAt ?? map.updated_at} onRetry={() => saver?.retry()} />
           <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload a background image"
             onChange={(e) => { const file = e.target.files?.[0]; if (file) void uploadImage(user.id, project.id, 'map-assets', file).then((a) => setBackground(a.id)).catch((err: unknown) => toast.error(friendlyError(err).message)); e.target.value = ''; }} />
@@ -267,7 +267,7 @@ export function MapEditor({ map, initial }: { map: MapRow; initial: MapDocument 
             <span className="meta text-[10px]">Drawing on {layer.name}{layer.locked || !layer.visible ? ' (locked or hidden)' : ''}</span>
             {(['brush', 'polygon', 'line'] as Tool[]).includes(tool) ? (
               <span className="flex gap-1" role="radiogroup" aria-label="Drawing colour">
-                {PALETTE.map((c) => <button key={c.value} type="button" role="radio" aria-checked={colour === c.value} aria-label={c.name} title={c.name} className={`h-5 w-5 border ${colour === c.value ? 'border-2 border-fg' : 'border-line-strong'}`} style={{ background: c.value }} onClick={() => setColour(c.value)} />)}
+                {PALETTE.map((c) => <button key={c.value} type="button" role="radio" aria-checked={colour === c.value} aria-label={c.name} title={c.name} className={`swatch h-5 w-5 border ${colour === c.value ? 'border-2 border-fg' : 'border-line-strong'}`} style={{ background: c.value }} onClick={() => setColour(c.value)} />)}
               </span>
             ) : null}
             {HINTS[tool] ? <span className="text-xs text-muted">{HINTS[tool]}</span> : null}
@@ -282,7 +282,7 @@ export function MapEditor({ map, initial }: { map: MapRow; initial: MapDocument 
               {element.type === 'annotation' || element.type === 'scaleBar' ? <label className="block"><span className="label">{element.type === 'scaleBar' ? 'Scale represents' : 'Text'}</span><input className="field" value={element.text} maxLength={element.type === 'scaleBar' ? 60 : 2000} onChange={(e) => patch({ text: e.target.value } as Partial<MapElement>)} /></label> : null}
               {element.type !== 'compass' ? (
                 <div><span className="label">Colour</span>
-                  <div className="flex flex-wrap gap-1">{PALETTE.map((c) => <button key={c.value} type="button" aria-label={`Set colour ${c.name}`} title={c.name} className="h-5 w-5 border border-line-strong" style={{ background: c.value }} onClick={() => style(element.type === 'polyline' || element.type === 'scaleBar' ? { stroke: c.value } : { fill: c.value })} />)}</div>
+                  <div className="flex flex-wrap gap-1">{PALETTE.map((c) => <button key={c.value} type="button" aria-label={`Set colour ${c.name}`} title={c.name} className="swatch h-5 w-5 border border-line-strong" style={{ background: c.value }} onClick={() => style(element.type === 'polyline' || element.type === 'scaleBar' ? { stroke: c.value } : { fill: c.value })} />)}</div>
                 </div>
               ) : null}
               {element.type === 'polyline' || element.type === 'polygon' ? (
@@ -314,9 +314,9 @@ export function MapEditor({ map, initial }: { map: MapRow; initial: MapDocument 
             <div className="mb-1 flex items-center justify-between"><h2 className="text-lg">Layers</h2><button type="button" className="btn btn-sm btn-icon" aria-label="Add layer" onClick={() => { const added = addLayer(doc, `Layer ${doc.layers.length + 1}`); change(added.doc); setActiveLayer(added.id); }}><Plus size={12} /></button></div>
             <ul className="m-0 list-none p-0">
               {[...doc.layers].reverse().map((l) => (
-                <li key={l.id} className={`flex items-center gap-0.5 border-l-2 py-0.5 pl-1 ${l.id === layer.id ? 'border-brass bg-brass/10' : 'border-transparent'}`}>
+                <li key={l.id} className={`flex flex-wrap items-center justify-end gap-0.5 border-l-2 py-0.5 pl-1 ${l.id === layer.id ? 'border-brass bg-brass/10' : 'border-transparent'}`}>
                   <input type="radio" name="active-layer" className="h-6 w-6 shrink-0 accent-[var(--brass)]" aria-label={`Draw on ${l.name}`} checked={l.id === layer.id} onChange={() => setActiveLayer(l.id)} />
-                  <input className="min-w-0 flex-1 bg-transparent px-1 text-xs" aria-label="Layer name" key={l.name} defaultValue={l.name} maxLength={60} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== l.name) change(updateLayer(doc, l.id, { name })); }} />
+                  <input className="min-w-24 flex-1 bg-transparent px-1 text-xs" aria-label="Layer name" key={l.name} defaultValue={l.name} maxLength={60} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== l.name) change(updateLayer(doc, l.id, { name })); }} />
                   <button type="button" className="btn btn-quiet btn-sm !min-w-6 !px-0.5" aria-label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`} onClick={() => change(updateLayer(doc, l.id, { visible: !l.visible }))}>{l.visible ? <Eye size={12} /> : <EyeOff size={12} />}</button>
                   <button type="button" className="btn btn-quiet btn-sm !min-w-6 !px-0.5" aria-label={`${l.locked ? 'Unlock' : 'Lock'} ${l.name}`} onClick={() => change(updateLayer(doc, l.id, { locked: !l.locked }))}>{l.locked ? <Lock size={12} /> : <Unlock size={12} />}</button>
                   <button type="button" className="btn btn-quiet btn-sm !min-w-6 !px-0" aria-label={`Raise ${l.name}`} onClick={() => change(moveLayer(doc, l.id, 1))}><ArrowUp size={11} /></button>

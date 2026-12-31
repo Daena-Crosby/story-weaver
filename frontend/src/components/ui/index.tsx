@@ -46,7 +46,7 @@ export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; 
 export function Menu({ label, items, trigger }: { label: string; items: MenuItem[]; trigger?: ReactNode }) {
   return (
     <Dropdown.Root>
-      <Dropdown.Trigger className={trigger ? 'btn btn-quiet btn-sm' : 'btn btn-quiet btn-sm btn-icon'} aria-label={trigger ? undefined : label}>
+      <Dropdown.Trigger className={trigger ? 'btn btn-quiet btn-sm min-w-0 max-w-full' : 'btn btn-quiet btn-sm btn-icon'} aria-label={trigger ? undefined : label}>
         {trigger ? <><span className="sr-only">{label}: </span>{trigger}</> : <MoreHorizontal size={16} />}
       </Dropdown.Trigger>
       <Dropdown.Portal>

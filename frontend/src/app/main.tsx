@@ -9,11 +9,13 @@ import { isConfigured } from '../services/supabase';
 import { AppRouter } from './router';
 import { ErrorBoundary } from './ErrorBoundary';
 import { initMonitoring } from './monitoring';
+import { recoverFromStaleChunks } from './staleChunks';
 import './styles.css';
 
 // Zod's compiled mode probes `eval`, which the content security policy forbids.
 zodConfig({ jitless: true });
 initMonitoring();
+recoverFromStaleChunks();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },

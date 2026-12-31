@@ -16,10 +16,18 @@ const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 const completion = (content: string) => () => Response.json({ choices: [{ message: { content } }], usage: { total_tokens: 9 } });
 
+const pushed: { endpoint: string; payload: string }[] = [];
+
 beforeAll(async () => {
   stack = await startLocalStack({
     quiet: true,
     fetch: fakeFetch,
+    // Stands in for the browser vendors' push services; "gone" subscriptions have expired.
+    sendPush: async (subscription, payload) => {
+      if (subscription.endpoint.endsWith('/gone')) return 410;
+      pushed.push({ endpoint: subscription.endpoint, payload });
+      return 201;
+    },
     env: { AI_ENABLED: 'true', AI_PROVIDER: 'huggingface', HF_TOKEN: 'test-token', HF_TEXT_MODEL_ID: 'owner/text-model', AI_MAX_REQUESTS_PER_USER: '6', AI_MAX_RETRIES: '1', AI_TIMEOUT_MS: '400' },
   });
 });
@@ -29,7 +37,7 @@ const client = () => createClient(stack.url, stack.anonKey, { auth: { persistSes
 
 async function followMail(email: string, type: 'signup' | 'recovery') {
   const message = stack.mail.filter((m) => m.to === email && m.type === type).at(-1)!;
-  return fetch(message.link, { redirect: 'manual' });
+  return fetch(message.confirmationUrl, { redirect: 'manual' });
 }
 
 async function signUp(email: string): Promise<SupabaseClient> {
@@ -148,6 +156,65 @@ describe('server functions', () => {
       `select (select count(*) from projects where owner_id = $1)::int as projects, (select count(*) from storage.objects where name like $2)::int as files`, [userId, `${userId}/%`]);
     expect(left.rows[0]).toEqual({ projects: 0, files: 0 });
     expect((await client().auth.signInWithPassword({ email: 'writer@example.test', password: 'Quill and ink 1' })).error).not.toBeNull();
+  });
+
+  it('lets an account without a password delete itself only just after signing in', async () => {
+    const supabase = client();
+    const redirect = new URL((await fetch(`${stack.url}/auth/v1/dev-provider?provider=google&choice=allow&email=oauth%40example.test&name=Grace`
+      + '&redirect_to=http%3A%2F%2Flocalhost%3A5173%2Fauth%2Fcallback', { redirect: 'manual' })).headers.get('location')!);
+    const exchange = await fetch(`${stack.url}/auth/v1/token?grant_type=pkce`, { method: 'POST', body: JSON.stringify({ auth_code: redirect.searchParams.get('code'), code_verifier: '' }) });
+    await supabase.auth.setSession(await exchange.json());
+    const { user } = (await supabase.auth.getUser()).data;
+    expect(user!.identities!.map((i) => i.provider)).toEqual(['google']);
+
+    // An older session, as after a token refresh an hour later.
+    await stack.db.query('update auth.local_tokens set authenticated_at = authenticated_at - 3600 where user_id = $1', [user!.id]);
+    await supabase.auth.refreshSession();
+    expect(await invoke(supabase, 'delete-account', { confirm: 'DELETE' })).toMatchObject({ status: 403, data: { error: { code: 'reauthentication_required' } } });
+
+    await stack.db.query('update auth.local_tokens set authenticated_at = authenticated_at + 3600 where user_id = $1', [user!.id]);
+    await supabase.auth.refreshSession();
+    expect((await invoke(supabase, 'delete-account', { confirm: 'DELETE' })).status).toBe(200);
+  });
+
+  it('still requires the password from accounts that have one', async () => {
+    const supabase = await signUp('keeper@example.test');
+    expect((await invoke(supabase, 'delete-account', { confirm: 'DELETE' })).status).toBe(403);
+  });
+
+  it('sends branded emails whose one-time token confirms the address, once', async () => {
+    const supabase = client();
+    await supabase.auth.signUp({ email: 'letter@example.test', password: 'Quill and ink 1', options: { data: { display_name: 'Emily <b>' }, emailRedirectTo: 'http://localhost:5173/auth/callback' } });
+    const message = stack.mail.find((m) => m.to === 'letter@example.test')!;
+    expect(message.html).not.toContain('{{');
+    // Nothing typed by whoever filled in the form may appear in mail we send.
+    expect(message.html).toContain('Dear writer,');
+    expect(message.html).not.toContain('Emily');
+    const link = new URL(message.link);
+    expect(`${link.origin}${link.pathname}`).toBe('http://localhost:5173/auth/callback');
+    expect(link.searchParams.get('type')).toBe('email');
+
+    const token_hash = link.searchParams.get('token_hash')!;
+    expect((await supabase.auth.verifyOtp({ token_hash, type: 'email' })).data.session).not.toBeNull();
+    expect((await client().auth.verifyOtp({ token_hash, type: 'email' })).error?.code).toBe('otp_expired');
+  });
+
+  it('sends due reminders for the scheduler alone, and drops dead subscriptions', async () => {
+    const supabase = await signUp('scheduled@example.test');
+    const id = (await supabase.auth.getUser()).data.user!.id;
+    await supabase.from('reminder_settings').insert({ user_id: id, enabled: true, remind_at: new Date(Date.now() - 60_000).toISOString().slice(11, 16) });
+    for (const endpoint of ['https://fcm.googleapis.com/fcm/send/live', 'https://fcm.googleapis.com/fcm/send/gone']) {
+      expect((await supabase.rpc('save_push_subscription', { p_endpoint: endpoint, p_p256dh: 'key', p_auth_key: 'auth' })).error).toBeNull();
+    }
+    const run = (secret: string) => fetch(`${stack.url}/functions/v1/send-reminders`, { method: 'POST', headers: { 'x-cron-secret': secret } });
+
+    expect((await run('guess')).status).toBe(401);
+    expect(pushed).toEqual([]);
+    const response = await run(stack.cronSecret);
+    expect(await response.json()).toEqual({ sent: 1, removed: 1, failed: 0 });
+    expect(JSON.parse(pushed[0]!.payload)).toMatchObject({ title: 'Your story is waiting', body: '1,000 words remain for today’s goal. A few lines will do to begin.' });
+    expect((await supabase.from('push_subscriptions').select('endpoint')).data).toEqual([{ endpoint: 'https://fcm.googleapis.com/fcm/send/live' }]);
+    expect(await (await run(stack.cronSecret)).json()).toEqual({ sent: 0, removed: 0, failed: 0 });
   });
 
   it('supports password recovery through the emailed link', async () => {
