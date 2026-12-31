@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Confirm your email</title>
+</head>
+<body style="margin:0; padding:0; background-color:#e9dfcc;">
+  <div style="display:none; max-height:0; overflow:hidden; opacity:0;">One step remains before your library opens.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#e9dfcc" style="background-color:#e9dfcc;">
+    <tr>
+      <td align="center" style="padding:32px 12px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; background-color:#f7f1e5; border:1px solid #b08a50;">
+          <tr>
+            <td style="padding:6px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #cbbda8;">
+                <tr>
+                  <td align="center" bgcolor="#191a18" style="background-color:#191a18; padding:28px 24px; border-bottom:3px solid #b08a50;">
+                    <div style="font-family:Georgia,'Times New Roman',serif; font-size:24px; letter-spacing:6px; color:#d9b97f;">STORY WEAVERS</div>
+                    <div style="font-family:Georgia,'Times New Roman',serif; font-size:13px; font-style:italic; color:#dccfba; padding-top:8px;">A place for every story to become a world</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:36px 36px 8px; font-family:Georgia,'Times New Roman',serif; color:#191a18;">
+                    <h1 style="margin:0 0 20px; font-size:28px; line-height:1.25; font-weight:normal; text-align:center;">Welcome to the library</h1>
+                    <p style="margin:0 0 16px; font-size:16px; line-height:1.65;">{{ if .Data.display_name }}Dear {{ printf "%.40s" .Data.display_name }},{{ else }}Dear writer,{{ end }}</p>
+                    <p style="margin:0 0 16px; font-size:16px; line-height:1.65;">Story Weavers is a private study for your manuscripts, with a home for your characters, plots, worlds and maps beside the page.</p>
+                    <p style="margin:0 0 8px; font-size:16px; line-height:1.65;">Please confirm your email address to open your library.</p>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding:20px 24px 24px;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" bgcolor="#191a18" style="background-color:#191a18; border:2px solid #b08a50; padding:14px 32px;">
+                          <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email" style="font-family:Georgia,'Times New Roman',serif; font-size:17px; color:#f1e9da; text-decoration:none; display:inline-block;">Confirm my email</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 36px 28px; font-family:Georgia,'Times New Roman',serif; color:#5d5447;">
+                    <p style="margin:0 0 16px; font-size:14px; line-height:1.6;">For your security this link works once and expires after a short time. If it has lapsed, ask for a new one from the sign-in page.</p>
+                    <p style="margin:0 0 6px; font-size:14px; line-height:1.6;">If the button does not work, copy this address into your browser:</p>
+                    <p style="margin:0; font-size:12px; line-height:1.5; word-break:break-all; color:#6e5124;">{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email</p>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding:0 36px 32px; font-family:Georgia,'Times New Roman',serif; color:#191a18;">
+                    <div style="font-size:20px; color:#b08a50; padding-bottom:12px;">&#10086;</div>
+                    <p style="margin:0 0 8px; font-size:16px; font-style:italic; line-height:1.6;">We are glad to have you among the Story Weavers. May the first page come easily.</p>
+                    <p style="margin:0; font-size:12px; line-height:1.5; color:#5d5447;">If you did not create an account, you can safely ignore this message.</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

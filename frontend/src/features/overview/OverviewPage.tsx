@@ -1,14 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Feather } from 'lucide-react';
 import { useCurrentProject } from '../../app/projectContext';
 import { useRows } from '../../services/rows';
 import { useActivity } from '../../services/projects';
 import { preferencesOf, useProfile } from '../../services/profile';
-import { supabase } from '../../services/supabase';
-import { unwrap } from '../../services/errors';
+import { browserTimeZone, useTodayWords } from '../../services/reminders';
 import { formatAgo, formatNumber, percent } from '../../lib/format';
 import { ErrorState, Loading } from '../../components/ui';
+import { ReminderBanner } from '../../components/ReminderBanner';
 import { useUser } from '../auth/AuthProvider';
 
 const EVENT_NOUNS: Record<string, string> = { project: 'the project', chapter: 'chapter', character: 'character', scene: 'scene', plot_point: 'plot point', world_entry: 'world entry', map: 'map' };
@@ -23,15 +22,8 @@ export function OverviewPage() {
   const entries = useRows('world_entries', project.id);
   const activity = useActivity(project.id);
   const profile = useProfile(user.id);
-  const today = useQuery({
-    queryKey: ['rows', project.id, 'writing-today'],
-    queryFn: async () => {
-      const midnight = new Date();
-      midnight.setHours(0, 0, 0, 0);
-      return unwrap(await supabase.from('writing_sessions').select('words_added').eq('project_id', project.id).gte('ended_at', midnight.toISOString()))
-        .reduce((sum, s) => sum + s.words_added, 0);
-    },
-  });
+  const zone = profile.data?.timezone ?? browserTimeZone();
+  const today = useTodayWords(user.id, zone);
 
   if (chapters.isPending || scenes.isPending || characters.isPending || entries.isPending) return <Loading />;
   const failed = chapters.error ?? scenes.error ?? characters.error ?? entries.error;
@@ -42,7 +34,7 @@ export function OverviewPage() {
   const progress = percent(words, project.target_word_count);
   const goal = preferencesOf(profile.data).dailyGoal;
   const resume = list.find((c) => c.id === project.last_chapter_id) ?? [...list].sort((a, b) => b.last_modified_at.localeCompare(a.last_modified_at))[0];
-  const todayWords = Math.max(0, today.data ?? 0);
+  const todayWords = today.data ?? 0;
 
   const next = [
     !list.length && { to: `${base}/write`, text: 'Open the manuscript and start the first chapter' },
@@ -54,6 +46,7 @@ export function OverviewPage() {
 
   return (
     <div className="page-enter">
+      <ReminderBanner writeTo={`${base}/write`} />
       <header className="grid gap-8 border-b border-line-strong pb-8 lg:grid-cols-[1.5fr_1fr]">
         <div>
           <p className="eyebrow">{project.genre} · <span className="capitalize">{project.status}</span></p>
@@ -71,8 +64,8 @@ export function OverviewPage() {
           <div className="mt-4 flex h-3 gap-px" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Progress toward word target">
             {Array.from({ length: 40 }, (_, i) => <span key={i} className={`flex-1 ${i < Math.round(progress * 0.4) ? 'bg-brass' : 'bg-line'}`} />)}
           </div>
-          <p className="meta mt-5 text-[10px]">Today</p>
-          <p className="text-sm">{formatNumber(todayWords)} of {formatNumber(goal)} words</p>
+          <p className="meta mt-5 text-[10px]">Today, across all projects</p>
+          <p className="text-sm" data-testid="today-words">{formatNumber(todayWords)} of {formatNumber(goal)} words</p>
         </div>
       </header>
 

@@ -271,6 +271,22 @@ test.describe.serial('a writer\'s journey', () => {
     await expect(page.getByText(/exported the project \(pdf\)/i)).toBeVisible();
   });
 
+  test('exports a story bible of the chosen parts', async () => {
+    await page.goto(`/projects/${projectId}/world`);
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export story bible' });
+    await dialog.getByRole('checkbox', { name: 'Maps' }).uncheck();
+    await dialog.getByRole('radio', { name: 'PDF' }).check();
+    await dialog.getByLabel('Page size').selectOption('a5');
+    const download = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Download' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('the-salt-road-story-bible.pdf');
+    // The embedded font travels with the file.
+    expect((await readFile(await file.path())).toString('latin1')).toContain('Literata');
+    await expect(dialog).toBeHidden();
+  });
+
   test('duplicates and then deletes a project', async () => {
     await page.goto('/library');
     await page.getByRole('button', { name: 'Actions for The Salt Road' }).click();
@@ -305,11 +321,16 @@ test.describe.serial('a writer\'s journey', () => {
     await fresh.getByLabel('Email').fill(email);
     await fresh.getByRole('button', { name: 'Send reset link' }).click();
     await expect(fresh.getByRole('status')).toContainText('reset link is on its way');
-    await fresh.goto(await emailedLink(email));
-    await fresh.getByLabel('New password', { exact: true }).fill('A different phrase 2');
-    await fresh.getByLabel('Repeat new password').fill('A different phrase 2');
-    await fresh.getByRole('button', { name: 'Save new password' }).click();
-    await expect(fresh.getByText('Your password has been changed.')).toBeVisible();
+    // Opened on "another device": a browser that never asked for the reset.
+    const otherDevice = await browser.newContext();
+    const inbox = await otherDevice.newPage();
+    await inbox.goto(await emailedLink(email));
+    await inbox.getByRole('button', { name: 'Continue' }).click();
+    await inbox.getByLabel('New password', { exact: true }).fill('A different phrase 2');
+    await inbox.getByLabel('Repeat new password').fill('A different phrase 2');
+    await inbox.getByRole('button', { name: 'Save new password' }).click();
+    await expect(inbox.getByText('Your password has been changed.')).toBeVisible();
+    await otherDevice.close();
     await context.close();
 
     const again = await browser.newContext();
