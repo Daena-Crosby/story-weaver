@@ -187,7 +187,9 @@ describe('server functions', () => {
     await supabase.auth.signUp({ email: 'letter@example.test', password: 'Quill and ink 1', options: { data: { display_name: 'Emily <b>' }, emailRedirectTo: 'http://localhost:5173/auth/callback' } });
     const message = stack.mail.find((m) => m.to === 'letter@example.test')!;
     expect(message.html).not.toContain('{{');
-    expect(message.html).toContain('Dear Emily &lt;b&gt;,');
+    // Nothing typed by whoever filled in the form may appear in mail we send.
+    expect(message.html).toContain('Dear writer,');
+    expect(message.html).not.toContain('Emily');
     const link = new URL(message.link);
     expect(`${link.origin}${link.pathname}`).toBe('http://localhost:5173/auth/callback');
     expect(link.searchParams.get('type')).toBe('email');

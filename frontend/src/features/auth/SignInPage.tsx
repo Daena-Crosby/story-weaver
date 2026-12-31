@@ -20,7 +20,7 @@ export function SignInPage() {
   const [resent, setResent] = useState(false);
   const { register, handleSubmit, getValues, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(z.object({ email, password: z.string().min(1, 'Enter your password.') })),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: (location.state as { email?: string } | null)?.email ?? '', password: '' },
   });
 
   if (session) return <Navigate to={from} replace />;

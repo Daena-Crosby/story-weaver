@@ -25,5 +25,6 @@ export const deps: FunctionDeps = {
     );
     return new Uint8Array(await (image as Blob).arrayBuffer());
   },
-  log: (entry) => console.log(JSON.stringify(entry)),
+  // Server faults are written as errors so they can be filtered and alerted on; ordinary outcomes are not.
+  log: (entry) => (entry.failure || Number(entry.status) >= 500 || Number(entry.failed) > 0 ? console.error : console.log)(JSON.stringify(entry)),
 };

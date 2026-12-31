@@ -23,6 +23,7 @@ const MESSAGES: Record<string, string> = {
   '23503': 'This is linked to something that no longer exists, or is still in use.',
   '23514': 'One of the values is outside the allowed range or too long.',
   '42501': 'You do not have permission to do that.',
+  PT429: 'Too many requests. Please wait a moment and try again.',
   PGRST116: 'That record could not be found.',
   P0002: 'That record could not be found.',
   PGRST301: 'Your session has expired. Please sign in again.',

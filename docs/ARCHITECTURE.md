@@ -61,7 +61,7 @@ The browser reaches Supabase from `src/services/` and also directly from several
 
 - `supabase-js` uses the PKCE flow. It stores the session in browser storage and refreshes it. This is **not** an HTTP-only cookie session.
 - Google and Microsoft buttons appear when the project has them enabled. The destination page is kept for the tab across the redirect, and only paths inside the app are accepted.
-- Emailed links carry a one-time token that is verified only when the reader presses a button, so they work on any device.
+- Emailed links carry a one-time token that is verified only when the reader presses a button, so they work on any device. It is verified on a separate in-memory client, so a link never signs a browser in or replaces its session. Emails contain no user-written text.
 - Accounts without a password are deleted only within ten minutes of signing in with their provider.
 - Route guards redirect signed-out users and preserve the return path. A `SIGNED_OUT` event clears cached data.
 - Users who enrol TOTP must reach assurance level `aal2`. Restrictive RLS policies enforce this in the database, not only in the UI.

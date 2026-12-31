@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../../services/supabase';
 import { forgetSubscription, removeSubscription } from '../../services/push';
+import { endRecovery, startRecovery } from './recovery';
 import { clearChapterSavers, flushAllChapters } from '../manuscript/chapterSavers';
 
 type AuthState = {
@@ -37,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next);
       if (next) {
         setExpired(false);
+        if (event === 'PASSWORD_RECOVERY') startRecovery(next.user.id);
         // A different account must never see the previous account's cache.
         if (lastUser.current && lastUser.current !== next.user.id) client.clear();
         lastUser.current = next.user.id;
@@ -49,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           lastUser.current = null;
           clearChapterSavers();
           client.clear();
+          endRecovery();
           void forgetSubscription().catch(() => undefined);
         }
         setMfaRequired(false);

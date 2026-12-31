@@ -11,6 +11,7 @@ import { SignUpPage } from '../features/auth/SignUpPage';
 import { preferencesOf, useProfile, useTheme } from '../services/profile';
 import { restorePush } from '../services/push';
 import { useSyncTimeZone } from '../services/reminders';
+import { RouteError } from './RouteError';
 
 const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(async () => ({ default: (await load())[name] }));
 
@@ -67,7 +68,7 @@ const Root = () => <Suspense fallback={<Loading />}><Outlet /></Suspense>;
 const router = createBrowserRouter([
   {
     element: <Root />,
-    errorElement: <ErrorState error={new Error('render')} onRetry={() => window.location.reload()} />,
+    errorElement: <RouteError />,
     children: [
       {
         element: <PublicTheme />,

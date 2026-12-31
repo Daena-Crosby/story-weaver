@@ -1,10 +1,18 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { supabase } from '../../services/supabase';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createEmailLinkClient } from '../../services/supabase';
 import { friendlyError } from '../../services/errors';
 import { FormError } from './AuthLayout';
 
-type Props = { tokenHash: string; type: 'email' | 'recovery'; label: string; description: string; onVerified: () => void };
+type Props = {
+  tokenHash: string;
+  type: 'email' | 'recovery';
+  label: string;
+  description: string;
+  /** Receives the isolated client holding the session the link opened. */
+  onVerified: (client: SupabaseClient, email: string) => void | Promise<void>;
+};
 
 /**
  * Spends an emailed token only when the reader presses the button, so mail scanners that open
@@ -17,12 +25,13 @@ export function TokenConfirmation({ tokenHash, type, label, description, onVerif
   const confirm = async () => {
     setBusy(true);
     setProblem(undefined);
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+    const client = createEmailLinkClient();
+    const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type });
     if (error) {
       setProblem(friendlyError(error).message);
       setBusy(false);
     } else {
-      onVerified();
+      await onVerified(client, data.user?.email ?? '');
     }
   };
 

@@ -51,6 +51,18 @@ describe.skipIf(!url || !anonKey || !serviceKey)('isolation on a real Supabase s
     expect((await ben.storage.from('world-art').createSignedUrl(objectPath, 60)).error).not.toBeNull();
   });
 
+  it('closes the gaps that let storage be misused', async () => {
+    const ann = users[0]!.db;
+    const file = new Blob(['not an image'], { type: 'text/html' });
+    for (const bucket of ['exports', 'manuscript-attachments']) {
+      expect((await ann.storage.from(bucket).upload(`${users[0]!.id}/${projectId}/page.html`, file)).error, bucket).not.toBeNull();
+    }
+    expect((await ann.functions.invoke('asset-finalize', { body: { bucket: 'world-art', path: objectPath, projectId } })).error).toBeNull();
+    expect((await ann.storage.from('world-art').remove([objectPath])).error).toBeNull();
+    expect((await ann.storage.from('world-art').upload(objectPath, new Blob(['swapped'], { type: 'image/png' }))).error).not.toBeNull();
+    expect((await ann.rpc('search_workspace', { p_query: 'little' })).error).toBeNull();
+  });
+
   it('lets the owner work', async () => {
     const ann = users[0]!.db;
     const saved = await ann.rpc('save_chapter', { p_chapter_id: chapterId, p_expected_revision: 1, p_content_doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'three little words' }] }] } });

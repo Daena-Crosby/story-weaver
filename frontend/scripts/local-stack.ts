@@ -67,13 +67,13 @@ export type Mail = { to: string; type: 'signup' | 'recovery'; link: string; conf
 
 const TEMPLATES = { signup: 'confirmation.html', recovery: 'recovery.html' } as const;
 
-/** Fills the template constructs the project's emails use; Supabase does this with Go templates. */
-export function renderEmail(type: Mail['type'], values: { RedirectTo: string; TokenHash: string }, data: Record<string, unknown>) {
+/**
+ * Fills the template constructs the project's emails use; Supabase does this with Go templates.
+ * No user-written text goes into an email: anyone can register any address with any name.
+ */
+export function renderEmail(type: Mail['type'], values: { RedirectTo: string; TokenHash: string }) {
   const template = readFileSync(new URL(`../../backend/supabase/templates/${TEMPLATES[type]}`, import.meta.url), 'utf8');
-  const html = template
-    .replace(/{{ if \.Data\.(\w+) }}(.*?){{ else }}(.*?){{ end }}/g, (_, key: string, yes: string, no: string) => data[key] ? yes : no)
-    .replace(/{{ printf "%\.(\d+)s" \.Data\.(\w+) }}/g, (_, length: string, key: string) => escapeHtml(String(data[key]).slice(0, Number(length))))
-    .replace(/{{ \.(RedirectTo|TokenHash) }}/g, (_, key: 'RedirectTo' | 'TokenHash') => escapeHtml(values[key]));
+  const html = template.replace(/{{ \.(RedirectTo|TokenHash) }}/g, (_, key: 'RedirectTo' | 'TokenHash') => escapeHtml(values[key]));
   const link = /href="([^"]+token_hash=[^"]+)"/.exec(html)![1]!.replace(/&amp;/g, '&');
   return { html, link };
 }
@@ -239,7 +239,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
 
   async function sendMail(user: User, type: Mail['type'], redirect: string, challenge: string | null) {
     const token = await newToken(user.id, type, { challenge: challenge ?? undefined });
-    const { html, link } = renderEmail(type, { RedirectTo: redirect, TokenHash: token }, user.raw_user_meta_data);
+    const { html, link } = renderEmail(type, { RedirectTo: redirect, TokenHash: token });
     // What Supabase's default template would send instead, before the branded ones are installed.
     const confirmationUrl = `${url}/auth/v1/verify?token=${token}&type=${type}&redirect_to=${encodeURIComponent(redirect)}`;
     mail.push({ to: user.email, type, link, confirmationUrl, html, sentAt: new Date().toISOString() });
@@ -299,7 +299,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
         target.searchParams.set('error_description', 'Email link is invalid or has expired');
       } else {
         await db.query('update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = $1', [found.user_id]);
-        target.searchParams.set('code', await newToken(found.user_id, 'code', { challenge: found.challenge ?? undefined }));
+        target.searchParams.set('code', await newToken(found.user_id, 'code', { challenge: found.challenge ?? undefined, method: query.get('type') === 'recovery' ? 'recovery' : 'email/signup' }));
       }
       return new Response(null, { status: 303, headers: { Location: target.toString() } });
     }
@@ -499,7 +499,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
     if (!config) throw new ApiError(404, { statusCode: '404', error: 'not_found', message: 'Bucket not found' });
     if (config.file_size_limit && bytes.length > Number(config.file_size_limit)) throw new ApiError(413, { statusCode: '413', message: 'The object exceeded the maximum allowed size' });
     if (config.allowed_mime_types && !config.allowed_mime_types.includes(mime)) throw new ApiError(415, { statusCode: '415', message: `mime type ${mime} is not supported` });
-    await asRole(request, (tx) => tx.query(`insert into storage.objects (bucket_id, name) values ($1, $2) ${upsert ? 'on conflict (bucket_id, name) do nothing' : ''}`, [bucket, name]));
+    await asRole(request, (tx) => tx.query(`insert into storage.objects (bucket_id, name, metadata) values ($1, $2, $3) ${upsert ? 'on conflict (bucket_id, name) do nothing' : ''}`, [bucket, name, { size: bytes.length }]));
     await db.query('insert into storage.local_blobs (bucket_id, name, mime, bytes) values ($1, $2, $3, $4) on conflict (bucket_id, name) do update set mime = excluded.mime, bytes = excluded.bytes', [bucket, name, mime, bytes]);
   }
 
@@ -662,7 +662,7 @@ function toResponse(error: unknown, role: unknown): Response {
   if (error instanceof ApiError) return json(error.status, error.body);
   const pg = error as { code?: string; message?: string; detail?: string; hint?: string };
   if (pg.code) {
-    const status = pg.code === '42501' ? (role === 'anon' ? 401 : 403) : pg.code === '23505' || pg.code === '23503' ? 409 : 400;
+    const status = pg.code === 'PT429' ? 429 : pg.code === '42501' ? (role === 'anon' ? 401 : 403) : pg.code === '23505' || pg.code === '23503' ? 409 : 400;
     return json(status, { code: pg.code, message: pg.message, details: pg.detail ?? null, hint: pg.hint ?? null });
   }
   console.error(error);

@@ -211,7 +211,9 @@ Tests run against the development stack; no accounts are needed. GitHub Actions 
 
 - Row Level Security on every user-owned table; composite foreign keys keep links inside one project. Accounts with two-step verification must complete it before the database releases anything.
 - Server secrets stay in Edge Functions. Functions check the caller, origin and input, and rate-limit sensitive operations.
-- Uploaded images are inspected before being recorded; files are private and reached by short-lived signed links.
+- Uploaded images are inspected before being recorded and cannot be swapped afterwards; files are private and reached by short-lived signed links. Each account is limited to 500 files or 250 MB.
+- Emailed links are handled on a separate, in-memory session: opening one never signs a browser in, and confirming an address requires the password afterwards.
+- Search, project duplication, notification set-up, AI and uploads are rate-limited, and record sizes are capped.
 - Rich text is parsed through the editor's schema; exports keep only web and mail links. AI output is validated and previewed.
 - Push messages go only to browser vendors' push services and contain a word count, never manuscript text.
 - A strict Content Security Policy applies. The session is kept in browser storage (not an HTTP-only cookie), and unsaved drafts stay on the device until saved.
@@ -228,6 +230,7 @@ Please report security problems privately to the repository owner rather than in
 | No confirmation email | Built-in mail limits; set up SMTP |
 | Uploads or AI say the origin is not allowed | Add the site to `FRONTEND_ORIGIN` |
 | "Provider account has no credit" | Hugging Face billing |
+| Password refused right after confirming an email | Someone else may have registered the address first; reset the password |
 | Lost text in a chapter | Editor → Notes → Version history |
 
 ## Licensing and attribution

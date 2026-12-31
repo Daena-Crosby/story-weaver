@@ -32,6 +32,11 @@ export async function register(page: Page, email: string, name = 'Ada') {
   await expect(page.getByRole('heading', { name: 'Confirm your email' })).toBeVisible();
   await page.goto(await emailedLink(email));
   await page.getByRole('button', { name: 'Confirm my email' }).click();
+  // Confirming never signs in by itself; the password proves the account is the reader's.
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await expect(page.getByLabel('Email')).toHaveValue(email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByRole('heading', { name: 'The Catalogue' })).toBeVisible();
 }

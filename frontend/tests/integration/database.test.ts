@@ -157,6 +157,53 @@ describe('storage policies', () => {
     const buckets = await db.query(`select id from storage.buckets where public`);
     expect(buckets.rows).toEqual([]);
   });
+
+  const put = (user: Claims, bucket: string, name: string) => sql(user, `insert into storage.objects (bucket_id, name) values ($1, $2) returning id`, [bucket, name]);
+
+  it('accepts uploads only into the image buckets', async () => {
+    for (const bucket of ['exports', 'manuscript-attachments']) {
+      await expect(put(ann, bucket, `${ann.sub}/${annData.project}/payload.exe`)).rejects.toThrow(/row-level security/);
+    }
+  });
+
+  it('will not let another file take the place of one that passed inspection', async () => {
+    const path = `${ann.sub}/${annData.project}/a.png`; // registered as an asset by the fixture
+    await expect(put(ann, 'world-art', path)).rejects.toThrow(/row-level security/);
+  });
+
+  it('stops an account at its file count and size limits', async () => {
+    const hoarder = await createUser('hoarder@example.test');
+    const project = await one<{ id: string }>(hoarder, `insert into projects (title) values ('Full') returning id`);
+    const path = (n: string) => `${hoarder.sub}/${project.id}/${n}.png`;
+    await db.query(`insert into storage.objects (bucket_id, name) select 'world-art', $1 || i from generate_series(1, 499) i`, [`${hoarder.sub}/${project.id}/n`]);
+    await expect(put(hoarder, 'world-art', path('last'))).resolves.toHaveLength(1);
+    await expect(put(hoarder, 'world-art', path('over'))).rejects.toThrow(/row-level security/);
+    await db.query('delete from storage.objects where name like $1', [`${hoarder.sub}/%`]);
+    await db.query(`insert into storage.objects (bucket_id, name, metadata) values ('world-art', $1, '{"size": 262144000}')`, [path('huge')]);
+    await expect(put(hoarder, 'world-art', path('after'))).rejects.toThrow(/row-level security/);
+  });
+});
+
+describe('abuse limits', () => {
+  it('rate-limits search per account', async () => {
+    const busy = await createUser('searcher@example.test');
+    const search = () => sql(busy, `select * from search_workspace('lamp')`);
+    await db.query(`insert into rate_limits (key, window_start, hits) values ($1, to_timestamp(floor(extract(epoch from now()) / 60) * 60), 119)`, [`search:${busy.sub}`]);
+    await expect(search()).resolves.toEqual([]);
+    await expect(search()).rejects.toThrow(/Too many requests/);
+    await expect(sql(ben, `select * from search_workspace('lamp')`)).resolves.toBeDefined();
+  });
+
+  it('refuses oversized records', async () => {
+    const huge = 'x'.repeat(600_000);
+    await expect(sql(ann, `update characters set profile = jsonb_build_object('history', $2::text) where id = $1`, [annData.alice, huge])).rejects.toThrow(/check constraint/);
+    await expect(sql(ann, `update profiles set preferences = jsonb_build_object('note', $2::text) where id = $1`, [ann.sub, huge])).rejects.toThrow(/check constraint/);
+    await expect(sql(ann, `update characters set tags = array[$2::text] where id = $1`, [annData.alice, huge])).rejects.toThrow(/check constraint/);
+  });
+
+  it('keeps the unused prototype table closed', async () => {
+    await expect(sql(ann, 'select * from books')).rejects.toThrow(/permission denied/);
+  });
 });
 
 describe('manuscript persistence', () => {
