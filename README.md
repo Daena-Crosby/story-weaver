@@ -103,6 +103,27 @@ Then, in the dashboard:
 
 `config.toml` configures local Supabase stacks only; do not `supabase config push` it without reading it, because it holds localhost settings.
 
+### Email with Resend
+
+Resend only delivers the messages; their design and subjects are the Supabase templates from step 4.
+
+1. In [Resend](https://resend.com), add your domain under **Domains** and create the DNS records it shows.
+2. Under **API Keys**, create a key with *Sending access*.
+3. In Supabase, **Authentication → Emails → SMTP Settings**, enable custom SMTP and fill in:
+
+| Supabase field | Value |
+| --- | --- |
+| Sender email address | `hello@your-domain` |
+| Sender name | `Story Weavers` |
+| Host | `smtp.resend.com` |
+| Port number | `465` |
+| Username | `resend` |
+| Password | your Resend API key (enter it only here; never commit it) |
+
+4. Under **Authentication → Rate Limits**, raise the email limit if you expect many sign-ups.
+
+**Without a domain** you can test with `onboarding@resend.dev` as the sender, but Resend then delivers only to your own Resend account address. A verified domain is required before other people can receive sign-up or reset emails.
+
 ## Sign-in with Google and Microsoft
 
 A button appears only once its provider is enabled in Supabase. Credentials are entered in the Supabase dashboard; the app needs no new variables. The callback for both is `https://<project-ref>.supabase.co/auth/v1/callback`.
