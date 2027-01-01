@@ -5,8 +5,8 @@ import { Captcha, captchaEnabled } from './Captcha';
 
 export function AuthLayout({ eyebrow, title, children, footer }: { eyebrow: string; title: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      <aside className="relative hidden flex-col justify-between border-r border-line-strong bg-surface p-12 lg:flex">
+    <div className="marble grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+      <aside className="relative hidden flex-col justify-between border-r border-line-strong bg-surface/55 p-12 lg:flex">
         <Wordmark />
         <blockquote className="max-w-md">
           <p className="font-display text-4xl font-medium italic leading-tight">“A place for every story to become a world.”</p>

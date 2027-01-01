@@ -16,10 +16,18 @@ const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 const completion = (content: string) => () => Response.json({ choices: [{ message: { content } }], usage: { total_tokens: 9 } });
 
+const pushed: { endpoint: string; payload: string }[] = [];
+
 beforeAll(async () => {
   stack = await startLocalStack({
     quiet: true,
     fetch: fakeFetch,
+    // Stands in for the browser vendors' push services; "gone" subscriptions have expired.
+    sendPush: async (subscription, payload) => {
+      if (subscription.endpoint.endsWith('/gone')) return 410;
+      pushed.push({ endpoint: subscription.endpoint, payload });
+      return 201;
+    },
     env: { AI_ENABLED: 'true', AI_PROVIDER: 'huggingface', HF_TOKEN: 'test-token', HF_TEXT_MODEL_ID: 'owner/text-model', AI_MAX_REQUESTS_PER_USER: '6', AI_MAX_RETRIES: '1', AI_TIMEOUT_MS: '400' },
   });
 });
@@ -29,7 +37,7 @@ const client = () => createClient(stack.url, stack.anonKey, { auth: { persistSes
 
 async function followMail(email: string, type: 'signup' | 'recovery') {
   const message = stack.mail.filter((m) => m.to === email && m.type === type).at(-1)!;
-  return fetch(message.link, { redirect: 'manual' });
+  return fetch(message.confirmationUrl, { redirect: 'manual' });
 }
 
 async function signUp(email: string): Promise<SupabaseClient> {
@@ -172,6 +180,61 @@ describe('server functions', () => {
   it('still requires the password from accounts that have one', async () => {
     const supabase = await signUp('keeper@example.test');
     expect((await invoke(supabase, 'delete-account', { confirm: 'DELETE' })).status).toBe(403);
+  });
+
+  it('sends branded emails whose one-time token confirms the address, once', async () => {
+    const supabase = client();
+    await supabase.auth.signUp({ email: 'letter@example.test', password: 'Quill and ink 1', options: { data: { display_name: 'Emily <b>' }, emailRedirectTo: 'http://localhost:5173/auth/callback' } });
+    const message = stack.mail.find((m) => m.to === 'letter@example.test')!;
+    expect(message.html).not.toContain('{{');
+    // Nothing typed by whoever filled in the form may appear in mail we send.
+    expect(message.html).toContain('Dear writer,');
+    expect(message.html).not.toContain('Emily');
+    const link = new URL(message.link);
+    expect(`${link.origin}${link.pathname}`).toBe('http://localhost:5173/auth/callback');
+    expect(link.searchParams.get('type')).toBe('email');
+
+    const token_hash = link.searchParams.get('token_hash')!;
+    expect((await supabase.auth.verifyOtp({ token_hash, type: 'email' })).data.session).not.toBeNull();
+    expect((await client().auth.verifyOtp({ token_hash, type: 'email' })).error?.code).toBe('otp_expired');
+  });
+
+  it('sends due reminders for the scheduler alone, and drops dead subscriptions', async () => {
+    const supabase = await signUp('scheduled@example.test');
+    const id = (await supabase.auth.getUser()).data.user!.id;
+    await supabase.from('reminder_settings').insert({ user_id: id, enabled: true, remind_at: new Date(Date.now() - 60_000).toISOString().slice(11, 16) });
+    for (const endpoint of ['https://fcm.googleapis.com/fcm/send/live', 'https://fcm.googleapis.com/fcm/send/gone']) {
+      expect((await supabase.rpc('save_push_subscription', { p_endpoint: endpoint, p_p256dh: 'key', p_auth_key: 'auth' })).error).toBeNull();
+    }
+    const run = (secret: string) => fetch(`${stack.url}/functions/v1/send-reminders`, { method: 'POST', headers: { 'x-cron-secret': secret } });
+
+    expect((await run('guess')).status).toBe(401);
+    expect(pushed).toEqual([]);
+    const response = await run(stack.cronSecret);
+    expect(await response.json()).toEqual({ sent: 1, removed: 1, failed: 0 });
+    expect(JSON.parse(pushed[0]!.payload)).toMatchObject({ title: 'Your story is waiting', body: '1,000 words remain for today’s goal. A few lines will do to begin.' });
+    expect((await supabase.from('push_subscriptions').select('endpoint')).data).toEqual([{ endpoint: 'https://fcm.googleapis.com/fcm/send/live' }]);
+    expect(await (await run(stack.cronSecret)).json()).toEqual({ sent: 0, removed: 0, failed: 0 });
+  });
+
+  it('refuses oversized requests and other websites', async () => {
+    const supabase = await signUp('outsider@example.test');
+    const token = (await supabase.auth.getSession()).data.session!.access_token;
+    const call = (body: string, origin?: string) => fetch(`${stack.url}/functions/v1/ai-generate`, {
+      method: 'POST', body, headers: { Authorization: `Bearer ${token}`, ...(origin ? { Origin: origin } : {}) },
+    });
+    expect((await call(JSON.stringify({ prompt: 'x'.repeat(70_000) }))).status).toBe(413);
+    const foreign = await call('{}', 'https://evil.example');
+    expect(foreign.status).toBe(403);
+    expect(foreign.headers.get('access-control-allow-origin')).toBeNull();
+    expect((await call('{}', 'http://localhost:5173')).headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+  });
+
+  it('limits repeated password guesses on account deletion', async () => {
+    const supabase = await signUp('guesser@example.test');
+    const attempt = () => invoke(supabase, 'delete-account', { confirm: 'DELETE', password: 'wrong password 1' });
+    for (let i = 0; i < 5; i += 1) expect((await attempt()).status).toBe(403);
+    expect((await attempt()).status).toBe(429);
   });
 
   it('supports password recovery through the emailed link', async () => {

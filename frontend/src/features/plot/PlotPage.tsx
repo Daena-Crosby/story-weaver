@@ -220,7 +220,7 @@ export function PlotPage() {
   if (scenesQuery.error) return <ErrorState error={scenesQuery.error} onRetry={() => void scenesQuery.refetch()} />;
 
   const select = (key: keyof typeof filters, label: string, options: [string, string][]) => (
-    <select className="field !min-h-8 !w-auto text-xs" aria-label={`Filter by ${label}`} value={String(filters[key])} onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}>
+    <select className="field !w-auto max-w-full text-xs" aria-label={`Filter by ${label}`} value={String(filters[key])} onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}>
       <option value="">{label}</option>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
     </select>
   );
@@ -248,7 +248,7 @@ export function PlotPage() {
             {filtering ? <button type="button" className="btn btn-quiet btn-sm" onClick={() => setFilters({ act: '', chapter: '', pov: '', character: '', location: '', status: '', unresolved: false })}><X size={12} />Clear</button> : null}
           </>
         ) : null}
-        {view === 'board' ? <label className="ml-auto flex items-center gap-1.5 text-xs">Group by<select className="field !min-h-8 !w-auto text-xs" value={groupBy} onChange={(e) => setGroupBy(e.target.value as 'chapter' | 'act')}><option value="chapter">Chapter</option><option value="act">Act</option></select></label> : null}
+        {view === 'board' ? <label className="ml-auto flex items-center gap-1.5 text-xs">Group by<select className="field !w-auto text-xs" value={groupBy} onChange={(e) => setGroupBy(e.target.value as 'chapter' | 'act')}><option value="chapter">Chapter</option><option value="act">Act</option></select></label> : null}
       </div>
 
       <div className={selected && wide ? 'grid grid-cols-[minmax(0,1fr)_400px] gap-6' : ''}>

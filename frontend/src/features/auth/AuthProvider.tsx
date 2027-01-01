@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQueryClient } from '@tanstack/react-query';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../../services/supabase';
+import { forgetSubscription, removeSubscription } from '../../services/push';
+import { endRecovery, startRecovery } from './recovery';
 import { clearChapterSavers, flushAllChapters } from '../manuscript/chapterSavers';
 
 type AuthState = {
@@ -36,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next);
       if (next) {
         setExpired(false);
+        if (event === 'PASSWORD_RECOVERY') startRecovery(next.user.id);
         // A different account must never see the previous account's cache.
         if (lastUser.current && lastUser.current !== next.user.id) client.clear();
         lastUser.current = next.user.id;
@@ -48,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           lastUser.current = null;
           clearChapterSavers();
           client.clear();
+          endRecovery();
+          void forgetSubscription().catch(() => undefined);
         }
         setMfaRequired(false);
         setLoading(false);
@@ -60,6 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     deliberate.current = true;
     // Send anything still waiting before the session goes; drafts remain if this fails.
     await flushAllChapters();
+    // Removed while still signed in, so the next person on this browser gets no reminders.
+    await removeSubscription().catch(() => undefined);
     const { error } = await supabase.auth.signOut({ scope });
     // If the server cannot be reached the local session is still removed.
     if (error) await supabase.auth.signOut({ scope: 'local' });

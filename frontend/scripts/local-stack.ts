@@ -2,6 +2,7 @@
 // functions) over PGlite, so the app can run with no cloud account. SQL, RLS and function logic are
 // the real ones; Supabase's own services are not. Never deploy this.
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { PGlite, Transaction } from '@electric-sql/pglite';
@@ -10,6 +11,9 @@ import { InferenceClient } from '@huggingface/inference';
 import { createAiGenerateHandler } from '../../backend/supabase/functions/_shared/aiGenerate.ts';
 import { createAssetFinalizeHandler } from '../../backend/supabase/functions/_shared/assetFinalize.ts';
 import { createDeleteAccountHandler } from '../../backend/supabase/functions/_shared/deleteAccount.ts';
+import { createSendRemindersHandler, type PushSender } from '../../backend/supabase/functions/_shared/sendReminders.ts';
+import { createPushSender, type SendNotification } from '../../backend/supabase/functions/_shared/webPush.ts';
+import { generateVAPIDKeys, sendNotification } from 'web-push';
 import type { FunctionDeps } from '../../backend/supabase/functions/_shared/http.ts';
 import { asService, asUser, createDatabase, deleteAuthUser, type Claims } from './db.ts';
 
@@ -59,7 +63,20 @@ const identifier = (name: string) => {
 };
 
 type User = { id: string; email: string; encrypted_password: string; raw_user_meta_data: Record<string, unknown>; email_confirmed_at: string | null; created_at: string };
-export type Mail = { to: string; type: 'signup' | 'recovery'; link: string; sentAt: string };
+export type Mail = { to: string; type: 'signup' | 'recovery'; link: string; confirmationUrl: string; html: string; sentAt: string };
+
+const TEMPLATES = { signup: 'confirmation.html', recovery: 'recovery.html' } as const;
+
+/**
+ * Fills the template constructs the project's emails use; Supabase does this with Go templates.
+ * No user-written text goes into an email: anyone can register any address with any name.
+ */
+export function renderEmail(type: Mail['type'], values: { RedirectTo: string; TokenHash: string }) {
+  const template = readFileSync(new URL(`../../backend/supabase/templates/${TEMPLATES[type]}`, import.meta.url), 'utf8');
+  const html = template.replace(/{{ \.(RedirectTo|TokenHash) }}/g, (_, key: 'RedirectTo' | 'TokenHash') => escapeHtml(values[key]));
+  const link = /href="([^"]+token_hash=[^"]+)"/.exec(html)![1]!.replace(/&amp;/g, '&');
+  return { html, link };
+}
 
 export type LocalStackOptions = {
   port?: number;
@@ -67,9 +84,24 @@ export type LocalStackOptions = {
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   quiet?: boolean;
+  /** Replaces real Web Push delivery in tests. */
+  sendPush?: PushSender;
 };
 
-export type LocalStack = { url: string; anonKey: string; serviceKey: string; db: PGlite; mail: Mail[]; close: () => Promise<void> };
+export type LocalStack = {
+  url: string; anonKey: string; serviceKey: string; db: PGlite; mail: Mail[]; close: () => Promise<void>;
+  /** Public key browsers subscribe with, and the scheduler's secret. */
+  vapidPublicKey: string; cronSecret: string;
+};
+
+/** Reused across restarts so that browser subscriptions made earlier keep working. */
+function vapidKeys(dataDir: string | undefined): { publicKey: string; privateKey: string } {
+  const file = dataDir ? `${dataDir}-vapid.json` : undefined;
+  if (file && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as { publicKey: string; privateKey: string };
+  const keys = generateVAPIDKeys();
+  if (file) writeFileSync(file, JSON.stringify(keys));
+  return keys;
+}
 
 export async function startLocalStack(options: LocalStackOptions = {}): Promise<LocalStack> {
   const db = await createDatabase(options.dataDir);
@@ -86,10 +118,14 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
   const mail: Mail[] = [];
   let url = '';
 
+  const keys = vapidKeys(options.dataDir);
   const env: Record<string, string | undefined> = {
     FRONTEND_ORIGIN: 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173',
     AI_PROVIDER: options.env?.HF_TOKEN ? 'huggingface' : 'fixture',
     AI_MAX_REQUESTS_PER_USER: '50',
+    VAPID_PUBLIC_KEY: keys.publicKey,
+    VAPID_PRIVATE_KEY: keys.privateKey,
+    REMINDER_CRON_SECRET: randomBytes(32).toString('hex'),
     ...options.env,
   };
   env.AI_ENABLED ??= 'true';
@@ -115,6 +151,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
     'ai-generate': createAiGenerateHandler(deps),
     'asset-finalize': createAssetFinalizeHandler(deps),
     'delete-account': createDeleteAccountHandler(deps),
+    'send-reminders': createSendRemindersHandler({ ...deps, sendPush: options.sendPush ?? createPushSender(deps.env, sendNotification as SendNotification) }),
   };
 
   const first = async <T>(text: string, params: unknown[]) => (await db.query<T>(text, params)).rows[0];
@@ -202,8 +239,10 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
 
   async function sendMail(user: User, type: Mail['type'], redirect: string, challenge: string | null) {
     const token = await newToken(user.id, type, { challenge: challenge ?? undefined });
-    const link = `${url}/auth/v1/verify?token=${token}&type=${type}&redirect_to=${encodeURIComponent(redirect)}`;
-    mail.push({ to: user.email, type, link, sentAt: new Date().toISOString() });
+    const { html, link } = renderEmail(type, { RedirectTo: redirect, TokenHash: token });
+    // What Supabase's default template would send instead, before the branded ones are installed.
+    const confirmationUrl = `${url}/auth/v1/verify?token=${token}&type=${type}&redirect_to=${encodeURIComponent(redirect)}`;
+    mail.push({ to: user.email, type, link, confirmationUrl, html, sentAt: new Date().toISOString() });
     if (!options.quiet) console.log(`\n[local mail] ${type} link for ${user.email}:\n${link}\n`);
   }
 
@@ -245,6 +284,13 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
       if (user) await sendMail(user, 'recovery', redirect, body.code_challenge ?? null);
       return json(200, {});
     }
+    if (path === 'verify' && request.method === 'POST') {
+      const kind = body.type === 'recovery' ? 'recovery' : 'signup';
+      const found = await takeToken(body.token_hash ?? '', kind);
+      if (!found) throw authError(403, 'otp_expired', 'Email link is invalid or has expired');
+      await db.query('update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = $1', [found.user_id]);
+      return json(200, await session((await userById(found.user_id))!, { method: 'otp' }));
+    }
     if (path === 'verify') {
       const target = new URL(redirect);
       const found = await takeToken(query.get('token') ?? '', query.get('type') ?? '');
@@ -253,7 +299,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
         target.searchParams.set('error_description', 'Email link is invalid or has expired');
       } else {
         await db.query('update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = $1', [found.user_id]);
-        target.searchParams.set('code', await newToken(found.user_id, 'code', { challenge: found.challenge ?? undefined }));
+        target.searchParams.set('code', await newToken(found.user_id, 'code', { challenge: found.challenge ?? undefined, method: query.get('type') === 'recovery' ? 'recovery' : 'email/signup' }));
       }
       return new Response(null, { status: 303, headers: { Location: target.toString() } });
     }
@@ -366,7 +412,8 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
         const [column, ...modifiers] = part.split('.');
         return `${identifier(column!)}${modifiers.includes('desc') ? ' desc' : ''}${modifiers.includes('nullsfirst') ? ' nulls first' : modifiers.includes('nullslast') ? ' nulls last' : ''}`;
       }).join(', ');
-      const limit = query.get('limit') ? ` limit ${Number(query.get('limit'))}` : '';
+      // Hosted projects return at most 1000 rows per request (`api.max_rows`).
+      const limit = ` limit ${Math.min(Number(query.get('limit')) || 1000, 1000)}`;
       const offset = query.get('offset') ? ` offset ${Number(query.get('offset'))}` : '';
       const { rows } = await asRole(request, (tx) => tx.query(`select ${columnsOf(query.get('select'))} from ${table}${filter}${order ? ` order by ${order}` : ''}${limit}${offset}`, params));
       return rowsResponse(request, rows);
@@ -395,7 +442,11 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
     if (request.method === 'POST') {
       let conflict = '';
       if (prefer.includes('resolution=')) {
-        const target = (query.get('on_conflict') ?? 'id').split(',').map(identifier).join(', ');
+        // Without `on_conflict`, PostgREST resolves against the table's primary key.
+        const primaryKey = async () => (await db.query<{ name: string }>(
+          `select a.attname as name from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+           where i.indrelid = $1::regclass and i.indisprimary`, [table])).rows.map((r) => r.name).join(',');
+        const target = (query.get('on_conflict') ?? await primaryKey()).split(',').map(identifier).join(', ');
         conflict = prefer.includes('ignore-duplicates') ? ` on conflict (${target}) do nothing`
           : ` on conflict (${target}) do update set ${columns.map((c) => `${c} = excluded.${c}`).join(', ')}`;
       }
@@ -448,7 +499,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
     if (!config) throw new ApiError(404, { statusCode: '404', error: 'not_found', message: 'Bucket not found' });
     if (config.file_size_limit && bytes.length > Number(config.file_size_limit)) throw new ApiError(413, { statusCode: '413', message: 'The object exceeded the maximum allowed size' });
     if (config.allowed_mime_types && !config.allowed_mime_types.includes(mime)) throw new ApiError(415, { statusCode: '415', message: `mime type ${mime} is not supported` });
-    await asRole(request, (tx) => tx.query(`insert into storage.objects (bucket_id, name) values ($1, $2) ${upsert ? 'on conflict (bucket_id, name) do nothing' : ''}`, [bucket, name]));
+    await asRole(request, (tx) => tx.query(`insert into storage.objects (bucket_id, name, metadata) values ($1, $2, $3) ${upsert ? 'on conflict (bucket_id, name) do nothing' : ''}`, [bucket, name, { size: bytes.length }]));
     await db.query('insert into storage.local_blobs (bucket_id, name, mime, bytes) values ($1, $2, $3, $4) on conflict (bucket_id, name) do update set mime = excluded.mime, bytes = excluded.bytes', [bucket, name, mime, bytes]);
   }
 
@@ -592,7 +643,7 @@ export async function startLocalStack(options: LocalStackOptions = {}): Promise<
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   return {
-    url, anonKey: ANON_KEY, serviceKey: SERVICE_KEY, db, mail,
+    url, anonKey: ANON_KEY, serviceKey: SERVICE_KEY, db, mail, vapidPublicKey: env.VAPID_PUBLIC_KEY!, cronSecret: env.REMINDER_CRON_SECRET!,
     close: async () => {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
@@ -611,7 +662,7 @@ function toResponse(error: unknown, role: unknown): Response {
   if (error instanceof ApiError) return json(error.status, error.body);
   const pg = error as { code?: string; message?: string; detail?: string; hint?: string };
   if (pg.code) {
-    const status = pg.code === '42501' ? (role === 'anon' ? 401 : 403) : pg.code === '23505' || pg.code === '23503' ? 409 : 400;
+    const status = pg.code === 'PT429' ? 429 : pg.code === '42501' ? (role === 'anon' ? 401 : 403) : pg.code === '23505' || pg.code === '23503' ? 409 : 400;
     return json(status, { code: pg.code, message: pg.message, details: pg.detail ?? null, hint: pg.hint ?? null });
   }
   console.error(error);

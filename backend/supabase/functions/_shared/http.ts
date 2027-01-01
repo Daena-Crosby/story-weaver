@@ -35,9 +35,29 @@ export type Caller = {
 
 const MAX_BODY_BYTES = 64 * 1024;
 
+/** Reads the body only up to the limit, so an oversized request is never held in memory whole. */
+async function readBounded(request: Request, limit: number): Promise<string> {
+  const tooLarge = () => new HttpError(413, 'payload_too_large', 'The request is too large.');
+  if (Number(request.headers.get('content-length') ?? 0) > limit) throw tooLarge();
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 export async function readJson(request: Request): Promise<unknown> {
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, 'payload_too_large', 'The request is too large.');
+  const text = await readBounded(request, MAX_BODY_BYTES);
   try {
     return JSON.parse(text);
   } catch {
@@ -86,7 +106,8 @@ export function createHandler(name: string, deps: FunctionDeps, work: (request: 
     const headers: Record<string, string> = {
       'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : allowed[0]!,
+      // No allow-origin header at all for other sites, so their browsers cannot read the reply.
+      ...(allowed.includes(origin) ? { 'Access-Control-Allow-Origin': origin } : {}),
       Vary: 'Origin',
       'Content-Type': 'application/json',
     };

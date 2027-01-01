@@ -6,7 +6,7 @@ import { Vignette } from './Vignette';
 
 function Showcase({ eyebrow, title, text, children, paper, flip }: { eyebrow: string; title: string; text: string; children: ReactNode; paper?: boolean; flip?: boolean }) {
   return (
-    <section className={paper ? 'paper' : 'border-t border-line bg-surface'}>
+    <section className={paper ? 'paper' : 'border-t border-line bg-surface/70'}>
       <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:grid-cols-[1fr_1.35fr] md:py-24">
         <div className={flip ? 'md:order-2' : ''}>
           <p className="eyebrow mb-2">{eyebrow}</p>
@@ -32,7 +32,7 @@ export function LandingPage() {
   const cta = session ? { to: '/library', label: 'Enter your library' } : { to: '/auth/sign-up', label: 'Begin your library' };
 
   return (
-    <div className="bg-bg">
+    <div className="marble">
       <header className="relative isolate overflow-hidden">
         <div aria-hidden="true" className="absolute inset-0 -z-10" style={{ background: 'radial-gradient(38% 55% at 78% 58%, rgb(231 194 125 / 0.13), transparent 70%), linear-gradient(180deg, transparent 70%, rgb(0 0 0 / 0.25))' }} />
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
@@ -101,7 +101,7 @@ export function LandingPage() {
       <footer className="border-t border-line px-5 py-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 text-xs text-muted">
           <span>Story Weavers</span>
-          <span className="flex gap-4"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></span>
+          <span className="flex gap-4"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href="/THIRD_PARTY_NOTICES.txt">Licences</a></span>
         </div>
       </footer>
     </div>

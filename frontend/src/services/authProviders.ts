@@ -42,6 +42,16 @@ export async function signInWithProvider(provider: OAuthProvider, returnTo: unkn
   if (error) throw friendlyError(error);
 }
 
+/** How this particular session was authenticated, from the token's `amr` claim. */
+export function sessionMethods(accessToken: string): string[] {
+  try {
+    const payload = JSON.parse(atob(accessToken.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))) as { amr?: { method: string }[] };
+    return (payload.amr ?? []).map((entry) => entry.method);
+  } catch {
+    return [];
+  }
+}
+
 /** How the signed-in account can authenticate. */
 export function signInMethods(identities: { provider: string }[] | undefined) {
   const providers = [...new Set((identities ?? []).map((identity) => identity.provider))];

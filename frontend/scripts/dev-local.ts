@@ -25,6 +25,12 @@ process.env.VITE_SUPABASE_PUBLISHABLE_KEY = stack.anonKey;
 process.env.VITE_LOCAL_STACK = 'true';
 process.env.VITE_SENTRY_DSN = '';
 process.env.VITE_TURNSTILE_SITE_KEY = '';
+process.env.VITE_VAPID_PUBLIC_KEY = stack.vapidPublicKey;
+
+// Stands in for the scheduled job, so reminders can be tried locally.
+const scheduler = memory ? undefined : setInterval(() => {
+  void fetch(`${stack.url}/functions/v1/send-reminders`, { method: 'POST', headers: { 'x-cron-secret': stack.cronSecret } }).catch(() => undefined);
+}, 60_000);
 
 const preview = process.env.LOCAL_STACK_PREVIEW === 'true';
 const server = { port: Number(process.env.PORT ?? 5173), strictPort: true };
@@ -53,6 +59,7 @@ if (preview) {
 console.log(`\nStory Weavers (local development stack)\n  App:        ${appUrl}\n  Local mail: ${stack.url}/__dev/mail\n  Data:       ${memory ? 'in memory' : 'frontend/.local-stack (delete to start over)'}\n`);
 
 const stop = async () => {
+  clearInterval(scheduler);
   await close();
   await stack.close();
   process.exit(0);
