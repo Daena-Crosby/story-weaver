@@ -16,6 +16,19 @@ secure_password_change = true
 enroll_enabled = true
 verify_enabled = true
 
+# Sign-in providers. Hosted projects are configured in the dashboard; see README.md.
+# To try them on a local Supabase stack, set enabled = true and export the two variables.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+
+[auth.external.azure]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_AZURE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_AZURE_SECRET)"
+url = "https://login.microsoftonline.com/common"
+
 [storage]
 file_size_limit = "10MiB"
 

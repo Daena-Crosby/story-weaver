@@ -150,6 +150,30 @@ describe('server functions', () => {
     expect((await client().auth.signInWithPassword({ email: 'writer@example.test', password: 'Quill and ink 1' })).error).not.toBeNull();
   });
 
+  it('lets an account without a password delete itself only just after signing in', async () => {
+    const supabase = client();
+    const redirect = new URL((await fetch(`${stack.url}/auth/v1/dev-provider?provider=google&choice=allow&email=oauth%40example.test&name=Grace`
+      + '&redirect_to=http%3A%2F%2Flocalhost%3A5173%2Fauth%2Fcallback', { redirect: 'manual' })).headers.get('location')!);
+    const exchange = await fetch(`${stack.url}/auth/v1/token?grant_type=pkce`, { method: 'POST', body: JSON.stringify({ auth_code: redirect.searchParams.get('code'), code_verifier: '' }) });
+    await supabase.auth.setSession(await exchange.json());
+    const { user } = (await supabase.auth.getUser()).data;
+    expect(user!.identities!.map((i) => i.provider)).toEqual(['google']);
+
+    // An older session, as after a token refresh an hour later.
+    await stack.db.query('update auth.local_tokens set authenticated_at = authenticated_at - 3600 where user_id = $1', [user!.id]);
+    await supabase.auth.refreshSession();
+    expect(await invoke(supabase, 'delete-account', { confirm: 'DELETE' })).toMatchObject({ status: 403, data: { error: { code: 'reauthentication_required' } } });
+
+    await stack.db.query('update auth.local_tokens set authenticated_at = authenticated_at + 3600 where user_id = $1', [user!.id]);
+    await supabase.auth.refreshSession();
+    expect((await invoke(supabase, 'delete-account', { confirm: 'DELETE' })).status).toBe(200);
+  });
+
+  it('still requires the password from accounts that have one', async () => {
+    const supabase = await signUp('keeper@example.test');
+    expect((await invoke(supabase, 'delete-account', { confirm: 'DELETE' })).status).toBe(403);
+  });
+
   it('supports password recovery through the emailed link', async () => {
     const supabase = await signUp('forgetful@example.test');
     await supabase.auth.resetPasswordForEmail('forgetful@example.test', { redirectTo: 'http://localhost:5173/auth/callback' });
